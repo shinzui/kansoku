@@ -1,5 +1,8 @@
 # Bundle Update Log
 
+## 2026-11-26
+* **Update**: IR-22 requests reproduce scoped residuals across comparable observation windows.
+
 ## 2026-11-14
 
 * **Add**: Propose IR-21 from `mori://tan/tan-app-infrastructure/plans/50-upgrade-kansoku-to-0-2-1-0-on-staging-and-production`: one deployment migration command that owns begin, drain, recovery-set, up, verify and finish, with a deployment-declared backup policy.
