@@ -11,6 +11,18 @@ provenance:
     model: "gpt-6.2-astra"
     harness: "codex-cli"
     at: 2026-11-27T04:20:28Z
+  reviews:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:11:39Z
+      verdict: "changes-requested"
+      note: "Kansoku probe skipped unless SDK env set; kansoku-js envelope hard-codes source web"
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:13:19Z
+      mode: "update"
+      note: "Apply review: required SDK env for acceptance, kansoku-js reuse boundary, size budgets"
 ---
 
 # Instrument MCP servers with the Kansoku TypeScript SDK
@@ -53,7 +65,7 @@ An MCP server author can instrument a real TypeScript server, invoke a tool and 
 ## Context and Orientation
 
 
-The hard prerequisite is the completed [event contract](77-accept-and-publish-the-mcp-analytics-event-contract.md), including a committed contract pin and real acceptance fixture. Kansoku accepts an event or batch at /v1/events and /v1/batch, authenticates the account, and deduplicates identical immutable events. In the TypeScript repository the contract sync reads committed server objects, and the browser packages already test retry and package behavior. Work in [the TypeScript project](mori://shinzui/kansoku-ts). Its source-file handles are pending. The project-relative starting points are `scripts/sync-contracts.ts`, `contracts/`, `packages/kansoku-js/`, `scripts/build.ts`, the root `package.json` and `justfile`. Follow [the pinned contract decision](mori://shinzui/kansoku-ts/okf/adrs/concepts/ADR-1), amend [the two-browser-package boundary](mori://shinzui/kansoku-ts/okf/adrs/concepts/ADR-6) for the new producer and preserve the service's [immutable ingest rules](../adr/0001-sdk-grade-ingest-contract-boundaries.md).
+The hard prerequisite is the completed [event contract](77-accept-and-publish-the-mcp-analytics-event-contract.md), including a committed contract pin and real acceptance fixture. Kansoku accepts an event or batch at /v1/events and /v1/batch, authenticates the account, and deduplicates identical immutable events. In the TypeScript repository the contract sync reads committed server objects, and the browser packages already test retry and package behavior. Work in [the TypeScript project](mori://shinzui/kansoku-ts). Its source-file handles are pending. The project-relative starting points are `scripts/sync-contracts.ts`, `contracts/`, `packages/kansoku-js/`, `scripts/build.ts`, the root `package.json` and `justfile`. In `packages/kansoku-js/src/`, `retry.ts` already implements the delivery rules this adapter needs. It honours integer-second `Retry-After` on 429, splits a batch on 413, treats 400, 401, 403 and 404 as permanent, checks a 202 acknowledgement index by index, and backs off with jitter up to 30 seconds. Reuse it. Do not reuse `envelope.ts`, which sets `source: "web"` (line 44) and has browser identity. `types.ts` exposes only `sourceService`. `examples/` is already a workspace containing `react-vite` and `vanilla-vite`. `scripts/check-size.ts` enforces gzip budgets for the browser packages. Leave the Node package out of those browser budgets, or give it a separate budget, and record which you chose. `bun scripts/sync-contracts.ts` takes `--from` (default `../kansoku`) and `--ref`, which can be a branch or a commit. It reads `docs/api/openapi.json` and `docs/contracts/events.json` at that commit. Follow [the pinned contract decision](mori://shinzui/kansoku-ts/okf/adrs/concepts/ADR-1), amend [the two-browser-package boundary](mori://shinzui/kansoku-ts/okf/adrs/concepts/ADR-6) for the new producer and preserve the service's [immutable ingest rules](../adr/0001-sdk-grade-ingest-contract-boundaries.md).
 
 On 2026-11-26 npm reported @modelcontextprotocol/server 2.4.0. Its upstream release tag resolves to commit 951fe5603a7ec0b2dcb6a0b95d92cd86f93ad9e5. The high-level server resolves the registered name, validates inputs, invokes a tool and validates output. A callback alone misses some dispatch failures. Recheck the registry and tag before setting peer bounds, and qualify only the combinations actually exercised. [npm release metadata](https://registry.npmjs.org/@modelcontextprotocol/server/2.4.0) · [Upstream implementation at the release](https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/951fe5603a7ec0b2dcb6a0b95d92cd86f93ad9e5/packages/server/src/server/mcp.ts) · [MCP tool semantics](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
 
@@ -84,11 +96,13 @@ bun scripts/sync-contracts.ts --from <kansoku-checkout> --ref <accepted-server-c
 nix develop -c just ci
 ```
 
-Extend the owned packaged-service harness in Kansoku by following `scripts/sdk_protocol_acceptance.py`. Run its new MCP probe from the server checkout through the existing entry point.
+Extend the owned packaged-service harness in Kansoku by following `scripts/sdk_protocol_acceptance.py`. That module already runs `bun run scripts/protocol-live.ts` with the SDK checkout as its working directory. The runner calls SDK checks only when `KANSOKU_SDK_PROJECT` names the SDK checkout (`scripts/acceptance.py` lines 204–211), and it skips them silently otherwise. Beside the existing trait and beacon guards, add a guard that raises when the configured SDK lacks the MCP sample probe. Add the case to the MCP scenario registration that [the event-contract plan](77-accept-and-publish-the-mcp-analytics-event-contract.md) introduced. The read plan edits that file in parallel, so rebase onto it if it has landed. Run from the server checkout:
 
 ```bash
-nix develop -c just acceptance
+KANSOKU_SDK_PROJECT="$(mori path mori://shinzui/kansoku-ts)" KANSOKU_REQUIRE_SDK=1 nix develop -c just acceptance
 ```
+
+A run without these variables is not acceptance evidence for this child.
 
 
 ## Validation and Acceptance
@@ -108,4 +122,6 @@ Make close safe to call twice. Tear down only listeners and process resources th
 ## Interfaces and Dependencies
 
 
-The package and executable sample belong to [the TypeScript project](mori://shinzui/kansoku-ts). New package handle: `mori://shinzui/kansoku-ts/packages/kansoku-mcp`. The dashboard's final proof consumes the sample as a black box. Analytics reads are independent of this adapter. When recording commits outside Kansoku, identify this child as `mori://shinzui/kansoku/plans/78-instrument-mcp-servers-with-the-kansoku-typescript-sdk` and its parent as `mori://shinzui/kansoku/masterplans/9-add-first-class-mcp-analytics-to-kansoku`.
+The package and executable sample belong to [the TypeScript project](mori://shinzui/kansoku-ts). New package handle: `mori://shinzui/kansoku-ts/packages/kansoku-mcp`. The dashboard's final proof consumes the sample as a black box. Analytics reads are independent of this adapter. The dashboard's final proof treats a tool-returned `isError` result without an exception as a failure with no `errorKind`. Keep that behavior and document it in the README. When recording commits outside Kansoku, identify this child as `mori://shinzui/kansoku/plans/78-instrument-mcp-servers-with-the-kansoku-typescript-sdk` and its parent as `mori://shinzui/kansoku/masterplans/9-add-first-class-mcp-analytics-to-kansoku`.
+
+Revision 2026-11-27: The pre-implementation review added the required SDK environment for Kansoku acceptance and named the reusable and non-reusable kansoku-js modules. It also noted the existing examples workspace and size budgets.

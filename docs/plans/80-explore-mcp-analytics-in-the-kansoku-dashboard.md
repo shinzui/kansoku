@@ -11,6 +11,18 @@ provenance:
     model: "gpt-6.2-astra"
     harness: "codex-cli"
     at: 2026-11-27T04:20:28Z
+  reviews:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:11:39Z
+      verdict: "changes-requested"
+      note: "No live-stack harness (real Playwright config starts nothing); contract refresh takes no ref"
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:13:19Z
+      mode: "update"
+      note: "Apply review: real contract refresh, owned live driver, expected failure category"
 ---
 
 # Explore MCP analytics in the Kansoku dashboard
@@ -53,7 +65,7 @@ An operator opens MCP Analytics in the existing Kansoku dashboard, finds a faili
 ## Context and Orientation
 
 
-Start after the completed [read API](79-serve-mcp-tool-quality-and-session-analytics.md). It publishes GET /mcp/overview, /mcp/breakdown, /mcp/sessions and /mcp/sessions/{sessionId}/events. The first two return complete range aggregates. The second pair gives paginated, windowed session history. The screen and typed client belong to [the UI project](mori://shinzui/kansoku-ui). Source-file handles are pending. Within that project, `packages/api/src/wire/` holds runtime validators and `packages/api/src/client.ts` is the typed frontend client. `apps/web/src/server/kansoku.server.ts` resolves credentials, and `apps/web/src/server/kansoku.ts` exposes browser-callable functions. `apps/web/src/routes/_shell/` and `apps/web/src/features/reports/` show how existing reports enter navigation. `packages/testing/` contains the fake service. `packages/api/src/users.real.test.ts` shows how a production decoder is exercised against a real disposable account.
+Start after the completed [read API](79-serve-mcp-tool-quality-and-session-analytics.md). It publishes GET /mcp/overview, /mcp/breakdown, /mcp/sessions and /mcp/sessions/{sessionId}/events. The first two return complete range aggregates. The second pair gives paginated, windowed session history. The screen and typed client belong to [the UI project](mori://shinzui/kansoku-ui). Source-file handles are pending. Within that project, `packages/api/src/wire/` holds runtime validators and `packages/api/src/client.ts` is the typed frontend client. `apps/web/src/server/kansoku.server.ts` resolves credentials, and `apps/web/src/server/kansoku.ts` exposes browser-callable functions. `apps/web/src/routes/_shell/` and `apps/web/src/features/reports/` show how existing reports enter navigation. `packages/testing/` contains the fake service. `packages/api/src/users.real.test.ts` shows how a production decoder is exercised against a real disposable account. The OpenAPI document is not vendored. The `wire/` validators are hand-written and cite Kansoku's `docs/api/openapi.json` in comments. `packages/testing/src/scripts/refresh-contracts.ts`, run with `bun run --filter @kansoku-ui/testing refresh-contracts`, copies only `../kansoku/docs/contracts/events.json`. It takes no revision argument and records the Kansoku checkout's HEAD in `packages/testing/contracts/SOURCE.md`. `apps/web/playwright.real.config.ts` starts nothing. It drives a UI already running at `PLAYWRIGHT_BASE_URL`, which defaults to `http://localhost:3100`.
 
 Keep the active account in every server call and cache key. The browser sees connection summaries and public report fields only. The shell owns navigation and detail sheets. The UI currently defaults to closed UTC days and reserves partial-day reports for site health. Extend that documented exception specifically to MCP Analytics when the user selects today. [UI credential boundary](mori://shinzui/kansoku-ui/okf/adrs/concepts/ADR-1) · [Shell](mori://shinzui/kansoku-ui/okf/adrs/concepts/ADR-2) · [Fixture and real service](mori://shinzui/kansoku-ui/okf/adrs/concepts/ADR-5) · [Percentile display](mori://shinzui/kansoku-ui/okf/adrs/concepts/ADR-11) · [Report periods](mori://shinzui/kansoku-ui/okf/adrs/concepts/ADR-12)
 
@@ -63,13 +75,13 @@ The service guarantees account isolation, complete aggregates within fixed limit
 ## Plan of Work
 
 
-**Milestone 1. Take a real response through the UI client.** Refresh the consumer contract from the accepted server revision. Add runtime schemas, typed client operations and Start server functions for the four routes. Make the fake service return fixtures validated with those same schemas. Before designing the full page, seed a real backend through its write endpoint and run the production client on overview and one session page. Compare nulls, fractional rates, day boundaries, cursors and error media with the published OpenAPI. Hold that sample as the reference for the browser tests.
+**Milestone 1. Take a real response through the UI client.** Check out the accepted server commit in the sibling Kansoku checkout, then run `refresh-contracts` so that `SOURCE.md` records it. Write the MCP wire validators against `docs/api/openapi.json` at that same commit. Add runtime schemas, typed client operations and Start server functions for the four routes. Make the fake service return fixtures validated with those same schemas. Before designing the full page, seed a real backend through its write endpoint and run the production client on overview and one session page. Compare nulls, fractional rates, day boundaries, cursors and error media with the published OpenAPI. Hold that sample as the reference for the browser tests.
 
 Register an MCP Analytics entry in the rail and a report route in the existing shell. Provide account connection, UTC range and optional server selection. Show calls, failed calls and failure rate, whole-range p50/p95, observed sessions and identified users. Show linked calls out of total calls, so an operator can judge session coverage. Use the daily series for trends, and the backend's tool breakdown for a table of calls, failures and latency. Additional selectable breakdowns cover clients, reported models and configured intent labels. Put discovery counts, explicit capability-gap categories and unknown-tool counts in views labeled for those populations. Keep missing model or category as “unreported.” An empty response supports the setup instructions in the producer guide; unavailable, invalid range, old backend (unsupported endpoint), and over-limit responses each need an actionable state.
 
 The session directory links a server/session pair to a detail sheet with chronological observations. Preserve the range, connection and server in navigation, including reload and browser Back. Page through the API without fetching every row. Show failed status and bounded categories in place. Label the timeline as activity in the selected interval. Changing the account clears prior data and selection. Keep tokens and private response objects out of HTML, logs, browser requests and the bundle. Update the UI period decision for the opt-in unfinished UTC day and label it visibly as partial.
 
-**Milestone 2. Prove the operator journey.** This milestone also requires the completed [TypeScript adapter and sample](78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md). Start an owned service stack and production UI, issue disposable write and service credentials, and drive the adapter's sample with a real MCP client. Seed a known session containing one success and one tool-returned failure, plus one unlinked success. Open the MCP report for the correct server and today so far. Within the bounded writer-settle timeout the operator must see three calls, one failure, failure rate one third, two linked calls and one session. Open that session and find its two terminal calls in order. Click through the tool's failure category breakdown. Repeat the check with a second account containing no events. Capture the tested revisions, public API values and browser assertions in this plan.
+**Milestone 2. Prove the operator journey.** This milestone also requires the completed [TypeScript adapter and sample](78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md). Add a driver script at `apps/web/scripts/mcp-live-acceptance.ts`, exposed as the `@kansoku-ui/web` script `test:mcp-live`. Kansoku's required acceptance must not depend on this repository, so the driver lives here. It reads the Kansoku and SDK checkouts from `KANSOKU_PROJECT` and `KANSOKU_SDK_PROJECT`. It starts the Kansoku service executable with disposable stores, following the setup in Kansoku's `scripts/acceptance.py`, and issues disposable write and service credentials. It builds and starts the production UI with the service connection, then runs the SDK's `examples/mcp-server` sample with the write key and a real MCP client. It then runs the MCP scenario under `playwright.real.config.ts` with `PLAYWRIGHT_BASE_URL` set. The driver records every PID it starts, stops only those, and fails when a checkout or service is missing. Seed a known session containing one success and one tool-returned failure, plus one unlinked success. Open the MCP report for the correct server and today so far. Within the bounded writer-settle timeout the operator must see three calls, one failure, failure rate one third, two linked calls and one session. Open that session and find its two terminal calls in order. Click through the tool's failure category breakdown. The sample's failure is a tool-returned `isError` result that carries no `errorKind`. Expect one failed call in the “unreported” group. Repeat the check with a second account containing no events. Capture the tested revisions, public API values and browser assertions in this plan.
 
 
 ## Concrete Steps
@@ -88,6 +100,7 @@ nix develop -c bun run test
 nix develop -c bun run test:e2e
 nix develop -c bun run build
 nix develop -c bun run --filter @kansoku-ui/web test:e2e:real
+KANSOKU_PROJECT="$(mori path mori://shinzui/kansoku)" KANSOKU_SDK_PROJECT="$(mori path mori://shinzui/kansoku-ts)" nix develop -c bun run --filter @kansoku-ui/web test:mcp-live
 ```
 
 
@@ -106,4 +119,6 @@ Use disposable roots and account credentials for writes. The sample's retry of t
 ## Interfaces and Dependencies
 
 
-This child owns the dashboard experience and the final live proof. It consumes the API after the read child completes. UI work can run before the adapter is ready. The accepted sample is required for the final milestone. Product code belongs to [the console](mori://shinzui/kansoku-ui), and the sample belongs to [the producer](mori://shinzui/kansoku-ts/packages/kansoku-mcp). Cross-repository commits can cite `mori://shinzui/kansoku/plans/80-explore-mcp-analytics-in-the-kansoku-dashboard` and `mori://shinzui/kansoku/masterplans/9-add-first-class-mcp-analytics-to-kansoku`.
+This child owns the dashboard experience and the final live proof. It consumes the API after the read child completes. UI work can run before the adapter is ready. The accepted sample is required for the final milestone. Product code belongs to [the console](mori://shinzui/kansoku-ui), and the sample belongs to [the producer](mori://shinzui/kansoku-ts/packages/kansoku-mcp). Cross-repository commits can cite `mori://shinzui/kansoku/plans/80-explore-mcp-analytics-in-the-kansoku-dashboard` and `mori://shinzui/kansoku/masterplans/9-add-first-class-mcp-analytics-to-kansoku`. The “today so far” selection relies on the read plan's documented partial-day range.
+
+Revision 2026-11-27: The pre-implementation review replaced an assumed contract refresh and a self-starting real suite with the actual refresh behavior and an owned live driver. It also fixed the expected failure category.

@@ -11,6 +11,18 @@ provenance:
     model: "gpt-6.2-astra"
     harness: "codex-cli"
     at: 2026-11-27T04:20:28Z
+  reviews:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:11:39Z
+      verdict: "changes-requested"
+      note: "Partial current-day range unstated; discovery-only detail and fixture session ambiguous"
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:13:19Z
+      mode: "update"
+      note: "Apply review: partial-day ranges, discovery-only 404, session fixture, ADR amendment"
 ---
 
 # Serve MCP tool quality and session analytics
@@ -61,25 +73,26 @@ Existing responses have explicit work and cardinality limits. The service return
 ## Plan of Work
 
 
-**Milestone 1. Answer a range report from calls.** Create MCP API and DTO modules under `kansoku-api/src/Kansoku/Mcp/`, and handler, query and validation modules under `kansoku-core/src/Kansoku/Mcp/`. Add GET /mcp/overview and GET /mcp/breakdown. All endpoints take required UTC dates from inclusive, to exclusive, spanning 1–366 days. Optional exact `server` selection is the sourceService key. Reject unsupported filters or repeated scalars. Every native query binds the service principal's account, enforces its dates, the private eligibility bit, source agent and the exact supported schema/event names. Use the existing query pool, maintenance fence, deadlines, native settings and typed row decoders. Validate inputs before checkout.
+**Milestone 1. Answer a range report from calls.** Create MCP API and DTO modules under `kansoku-api/src/Kansoku/Mcp/`, and handler, query and validation modules under `kansoku-core/src/Kansoku/Mcp/`. Add GET /mcp/overview and GET /mcp/breakdown. All endpoints take required UTC dates from inclusive, to exclusive, spanning 1–366 days. A range whose last day is the current unfinished UTC day, such as from today to tomorrow, is valid. That day reports the facts written so far, and the response schema documents that it may still change. This is the dashboard's opt-in “today so far” view. Optional exact `server` selection is the sourceService key. Reject unsupported filters or repeated scalars. Every native query binds the service principal's account, enforces its dates, the private eligibility bit, source agent and the exact supported schema/event names. Use the existing query pool, maintenance fence, deadlines, native settings and typed row decoders. Validate inputs before checkout.
 
 Overview returns `totals` and `days` (ascending UTC day, zero-filled). Both include calls, failedCalls, failureRate, p50Ms, p95Ms, linkedCalls, observedSessions, identifiedUsers, initializations, listResponses, unknownToolRequests and missingCapabilities. Calls count final `mcp_tool_call` facts. Failures are tool_error, protocol_error and cancelled. Rates are fractions in [0,1]. Compute range and each day from their own underlying facts using exact inclusive percentiles across all successful and failed calls. With zero calls both percentiles and failureRate are null. Count exact distinct (account, server, nonempty sessionId) and distinct nonempty explicit userId among completed calls. `linkedCalls` counts completed calls with sessionId; sessions with only discovery are excluded from the session count and directory. Missing capabilities and unknown tool requests count their own event kinds regardless of linkage. Count all eligible observations even if HTTP enrichment labels the agent a bot.
 
 Breakdown takes one required `by` from server, tool, client, model, outcome, errorKind, intentTag or capabilityTag. Return a typed group label (null when missing) and count. For call-based groups also return failures, failureRate, p50Ms and p95Ms. The errorKind dimension selects failed calls; capabilityTag selects reported gaps and only returns counts. Document these populations in the response schema. Tool groups use the server/tool pair so identically named tools on different servers remain distinguishable. Order by count descending then stable group key, null last for ties. Cap a complete aggregate at 1,000 groups, fetch an overflow witness and return a stable 400 with a narrowing instruction. Distinguish a known empty result from query failure (503). Expose an optional exact registered `tool` filter on the call-based breakdown for per-tool failure inspection; reject it on capabilityTag. Demonstrate one successful call through normal HTTP and compare the read result to the fixture before adding the rest of the groupings.
 
-**Milestone 2. Follow an observed session.** Add GET /mcp/sessions and GET /mcp/sessions/{sessionId}/events. Both require the same dates; detail also requires a server key. Directory rows represent the server/session pairs with at least one completed call in the interval. For those pairs show first/last observed timestamps across eligible facts in the interval, call and failure counts. Directory ordering is last observed descending, server and session ID ascending. Detail is a chronological timeline of all five eligible event types for a selected directory entry, sorted by occurrence then event ID. Omit optional metadata when unavailable. Build fresh DTOs from approved columns; the tool, outcome, latency, failure category, versions, client, model and categorical labels are sufficient. Send no property map, raw context or user IDs in timeline responses. Use the existing Relay page-size conventions (default 20, max 100) with deterministic full ordering keys and scoped cursors. Unknown, foreign, expired or outside-window session detail shares a 404. Explain window clipping and eventual consistency in OpenAPI. Keep pagination errors compatible with the existing route family.
+**Milestone 2. Follow an observed session.** Add GET /mcp/sessions and GET /mcp/sessions/{sessionId}/events. Both require the same dates; detail also requires a server key. Directory rows represent the server/session pairs with at least one completed call in the interval. For those pairs show first/last observed timestamps across eligible facts in the interval, call and failure counts. Directory ordering is last observed descending, server and session ID ascending. Detail is a chronological timeline of all five eligible event types for a selected directory entry, sorted by occurrence then event ID. Omit optional metadata when unavailable. Build fresh DTOs from approved columns; the tool, outcome, latency, failure category, versions, client, model and categorical labels are sufficient. Send no property map, raw context or user IDs in timeline responses. Use the existing Relay page-size conventions (default 20, max 100) with deterministic full ordering keys and scoped cursors. Unknown, foreign, expired or outside-window session detail shares a 404, and so does a server/session pair that has only discovery observations in the window. Explain window clipping and eventual consistency in OpenAPI. Keep pagination errors compatible with the existing route family.
 
-Document queries in `docs/guides/query-metrics.md` and the definitions in a service ADR. Publish the generated OpenAPI document. Use the same event predicates for the directory, timeline and overview to avoid drift. Preserve the generic event metrics and stable reader SQL contract.
+Document queries in `docs/guides/query-metrics.md`. Amend the MCP service ADR that the event-contract plan created in `docs/adr/` with these population definitions: unlinked calls, denominators, discovery-only sessions and partial-day ranges. Then run `just adr-check`. Publish the generated OpenAPI document. Use the same event predicates for the directory, timeline and overview to avoid drift. Preserve the generic event metrics and stable reader SQL contract.
 
 
 ## Concrete Steps
 
 
-From the Kansoku root, add deterministic route/compiler tests and extend the owned native and packaged fixtures. Inspect the existing acceptance runner registration in `scripts/acceptance.py` before adding the case. Register it so required mode fails if skipped. Run:
+From the Kansoku root, add deterministic route/compiler tests and extend the owned native and packaged fixtures. Inspect the MCP scenario registration that the event-contract plan added to `scripts/acceptance.py` before adding the case. The TypeScript producer plan edits the same file in parallel, so rebase onto its case if that plan lands first. Register it so required mode fails if skipped. Run:
 
 ```bash
 nix develop -c just openapi
 nix develop -c just check
+nix develop -c just adr-check
 nix develop -c just acceptance
 ```
 
@@ -89,7 +102,7 @@ Issue requests against the disposable service and service token established by t
 ## Validation and Acceptance
 
 
-Seed four docs/search calls of 100, 300, 500 and 700 ms. Use session A for the first two, session B for the third, and omit session on the fourth. Make only the 300 ms call return tool_error. Give the first two the same explicit user and omit userId elsewhere. Across the interval expect 4 calls, 1 failure, failureRate 0.25, p50Ms 400, p95Ms 670, linkedCalls 3, observedSessions 2 and identifiedUsers 1. Split the four calls across two UTC days, with A crossing midnight, and assert range totals are computed independently from daily rows. Add a list response, unknown-tool request, explicit gap, and a discovery-only session. None adds a call or a counted session. Session A's detail includes the observed discovery when it falls in range. Null labels remain selectable as a group. The gap breakdown agrees with the missingCapabilities counter.
+Seed four docs/search calls of 100, 300, 500 and 700 ms. Use session A for the first two, session B for the third, and omit session on the fourth. Make only the 300 ms call return tool_error. Give the first two the same explicit user and omit userId elsewhere. Across the interval expect 4 calls, 1 failure, failureRate 0.25, p50Ms 400, p95Ms 670, linkedCalls 3, observedSessions 2 and identifiedUsers 1. Split the four calls across two UTC days, with A crossing midnight, and assert range totals are computed independently from daily rows. Add an `mcp_tools_list` response in session A inside the range, an unknown-tool request, an explicit gap, and a session C with only `mcp_initialize` and `mcp_tools_list`. None adds a call or a counted session. Session A's detail includes its list response in occurrence order. Session C has no directory row, and its detail returns the shared 404. A request from today to tomorrow returns the calls written today so far. Null labels remain selectable as a group. The gap breakdown agrees with the missingCapabilities counter.
 
 Repeat an event and physically redeliver its queued fact. Inject a same-shaped legacy row, a web event, same session/tool IDs under another server and a second account. Verify exact totals, scope, absent credentials (401), a write-only key (403), empty results and clipped dates. Page forward and back across equal timestamps with no gaps or repeats on settled data. Test 1,000 and 1,001 groups, invalid dates and native timeout/recovery. Erasure and retention make removed facts disappear from both aggregate and timeline reads. Keep the sample JSON, commands and served OpenAPI check in the acceptance evidence. [Owned acceptance](../adr/0010-owned-executable-acceptance-environments.md)
 
@@ -104,3 +117,5 @@ Reads do not persist MCP rollups, cursors or session materializations. Retry tra
 
 
 This child owns the four /mcp read operations, their public types, error codes, limits and checked-in OpenAPI descriptions. The approved event catalog and canonical storage from the prerequisite are the only producer dependency. The UI can consume this contract after completion, independently of TypeScript producer progress.
+
+Revision 2026-11-27: The pre-implementation review made partial-day ranges and discovery-only detail explicit, tightened the session fixture, and assigned this child the ADR amendment.

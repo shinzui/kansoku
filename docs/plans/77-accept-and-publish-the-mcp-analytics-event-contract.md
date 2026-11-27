@@ -11,6 +11,18 @@ provenance:
     model: "gpt-6.2-astra"
     harness: "codex-cli"
     at: 2026-11-27T04:20:28Z
+  reviews:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:11:39Z
+      verdict: "changes-requested"
+      note: "Claims verified; omits image migration-list checks and adr-check"
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-27T20:13:19Z
+      mode: "update"
+      note: "Apply review: image migration lists, ADR handle and adr-check, acceptance registration ownership"
 ---
 
 # Accept and publish the MCP analytics event contract
@@ -84,7 +96,9 @@ Extend the public catalog so producers can discover closed properties, label con
 
 **Milestone 2. Carry eligibility through persistence.** Set a private MCP eligibility bit at first acceptance. Version the queue envelope, decode naked and v1/v2 messages with the bit false, preserve existing trait behavior and recheck the MCP flag against the typed fact at write time. Inspect the PostgreSQL queue disposition functions in `kansoku-core/src/Kansoku/Migrations.hs` for queue-version-specific erasure handling. Change released definitions only through an appended migration. Extend raw rows and the internal canonical projection with a default-false `mcp_analytics_valid` column. Update both manifests under `kansoku-server/migrations/`, embedded expectations and native assertions. Preserve stable reader projection order. Replayed legacy events retain their earlier disposition. There is no historical backfill.
 
-In `Kansoku.Ingest.Quarantine` retain reason codes and size only, or skip the diagnostic row, for these five names. Keep submitted property keys and values out of rejection text, telemetry and diagnostic payloads. Exercise normal, batch and beacon validation through their shared service. Document how to drain or coordinate old writers before enabling v3 queue production, apply explicit storage migrations first and enable instrumented producers last. Record the durable boundary in the service ADR corpus.
+In `Kansoku.Ingest.Quarantine` retain reason codes and size only, or skip the diagnostic row, for these five names. Keep submitted property keys and values out of rejection text, telemetry and diagnostic payloads. Exercise normal, batch and beacon validation through their shared service. Document how to drain or coordinate old writers before enabling v3 queue production, apply explicit storage migrations first and enable instrumented producers last. Record the durable boundary in a new ADR in `docs/adr/`. That directory is a profile-governed bundle, so allocate the next handle and run `just adr-check`. The ADR covers the reserved names, first-acceptance eligibility, queue envelope v3, the quarantine and privacy rules, and historical property suppression. [Serve MCP tool quality and session analytics](79-serve-mcp-tool-quality-and-session-analytics.md) later amends it with read populations.
+
+The image checks hard-code migration lists. When you append the PostgreSQL disposition migration and the ClickHouse steps, update the expected PostgreSQL suffix in `nix/kansoku-image.nix` and `CURRENT_POSTGRES_SUFFIX` in `scripts/check_image_plans.py`. Update the migration-prefix comparison in `scripts/check_container_image.py` in the same commit. Commits b30ccb4 and 8607e56 show the pattern.
 
 Check other catalog-driven public projections at declaration time. In `kansoku-core/src/Kansoku/Users/History.hs`, a newly declared scalar can become visible on an old ad hoc event with the same name and version. Suppress MCP properties on historical rows lacking the private marker. Exercise that case with a legacy string containing a sentinel and verify that the corresponding public history response omits it. Keep ordinary historical event counts available under their existing semantics.
 
@@ -92,12 +106,13 @@ Check other catalog-driven public projections at declaration time. In `kansoku-c
 ## Concrete Steps
 
 
-From the Kansoku root, use the development shell. After updating source, regenerate both artifacts and use the repository-owned database fixtures. Include the MCP scenarios in packaged acceptance so the last command executes them.
+From the Kansoku root, use the development shell. After updating source, regenerate both artifacts and use the repository-owned database fixtures. Register the MCP scenarios in `scripts/acceptance.py` so the last command executes them and a skipped run fails in required mode. Later children add their own cases to this registration.
 
 ```bash
 nix develop -c just contracts
 nix develop -c just openapi
 nix develop -c just check
+nix develop -c just adr-check
 nix develop -c just ch-migrations-acceptance
 nix develop -c just ch-migrations-replicated
 nix develop -c just acceptance
@@ -121,4 +136,6 @@ Use the immutable ledger and the writer's existing redelivery. Give independent 
 ## Interfaces and Dependencies
 
 
-This child is ready immediately. Its handoff is a committed catalog revision, a sample accepted through public HTTP, an eligible canonical row, and a documented producer contract. Preserve the current public Haskell API for existing event producers. `analytics.events_canonical.mcp_analytics_valid` and the five exact v1 event names identify the read population.
+This child is ready immediately. Its handoff is a committed catalog revision, a sample accepted through public HTTP, an eligible canonical row, and a documented producer contract. Preserve the current public Haskell API for existing event producers. `analytics.events_canonical.mcp_analytics_valid` and the five exact v1 event names identify the read population. This child also owns the MCP scenario registration in `scripts/acceptance.py`, which the producer and read children extend in parallel. [The live-activity writer plan](74-publish-best-effort-activity-hints-without-delaying-writes.md) also edits `kansoku-core/src/Kansoku/Writer/`. It shares no interface with this plan, so whichever lands second rebases.
+
+Revision 2026-11-27: Added the image migration-list updates, the ADR handle and check, and ownership of the acceptance registration after the pre-implementation review.
