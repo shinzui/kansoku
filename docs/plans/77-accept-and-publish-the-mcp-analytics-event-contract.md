@@ -1,0 +1,124 @@
+---
+id: 77
+slug: accept-and-publish-the-mcp-analytics-event-contract
+title: "Accept and publish the MCP analytics event contract"
+kind: exec-plan
+created_at: 2026-11-27T04:20:28Z
+intention: "intention_01m8dkm5z9eahta89wqgzv6b9n"
+master_plan: "docs/masterplans/9-add-first-class-mcp-analytics-to-kansoku.md"
+provenance:
+  created_by:
+    model: "gpt-6.2-astra"
+    harness: "codex-cli"
+    at: 2026-11-27T04:20:28Z
+---
+
+# Accept and publish the MCP analytics event contract
+
+This ExecPlan is a living document. The sections Progress, Surprises & Discoveries,
+Decision Log, and Outcomes & Retrospective must be kept up to date as work proceeds.
+If durable project context changes, update or create ADRs in docs/adr/ in the same change.
+Record friction met while implementing in the friction-log bundle as it occurs (see FRICTION.md).
+
+
+## Purpose / Big Picture
+
+
+A server owner can submit a completed Model Context Protocol (MCP) tool call to the existing event endpoint and verify its accepted, replay-safe row. A producer can discover the v1 fields from the public catalog or copy a tested HTTP or Haskell example. The row carries enough metadata to measure a call without retaining what the agent sent or what the tool returned.
+
+
+## Progress
+
+
+- [ ] A valid call and mixed batch pass the public contract. The catalog, generator and examples agree.
+- [ ] The packaged writer stores only newly governed observations as eligible across retries, upgrades and both deployment topologies.
+
+
+## Surprises & Discoveries
+
+
+
+
+## Decision Log
+
+
+2026-11-26 — Reserve the five names below. The current registry accepts arbitrary event names. Stamp eligibility on first acceptance so an old payload that happens to look valid cannot become a newly governed observation.
+
+
+## Outcomes & Retrospective
+
+
+
+
+## Context and Orientation
+
+
+Start at `kansoku-api/src/Kansoku/Event/{Types,Registry,Validation,Contract}.hs`. The registry describes property types and versions. Validation currently permits extra properties. `kansoku-core/src/Kansoku/Ingest/Service.hs` stamps account and receipt time before validation, and `Acceptance.hs` checks an account/event-ID ledger before validating a new fact. The private `QueuedEvent.hs` carries enrichment and trait eligibility. `kansoku-core/src/Kansoku/ClickHouse/EventRow.hs` writes typed rows. The quarantine path receives original rejected objects. Extend these boundaries specifically for MCP names. [Ingest contract](../adr/0001-sdk-grade-ingest-contract-boundaries.md) · [Schema publication](../adr/0007-versioned-event-schema-governance-and-publication.md) · [Eligibility precedent](../adr/0016-governed-current-user-traits-and-replay-safe-erasure.md) · [Explicit migrations](../adr/0022-explicit-clickhouse-migrations-and-persistent-administrative-sessions.md)
+
+MCP servers expose named operations to clients. A call completes once. A later independent attempt has its own event ID. A transport retry resends the same fact. Discovery, an unavailable tool and an explicitly reported product gap have independent meanings. [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) · [PostHog dispatcher reference](https://posthog.com/docs/mcp-analytics/installation/other-languages)
+
+
+## Plan of Work
+
+
+**Milestone 1. Publish and enforce the wire contract.** Declare v1 for `mcp_tool_call`, `mcp_initialize`, `mcp_tools_list`, `mcp_unknown_tool` and `mcp_missing_capability`. All use top-level `source="agent"`, `sourceService` (operator-assigned server key), UUID event ID, UTC start time in `occurredAt`, required wire `receivedAt`, and empty `context`. Optional `sessionId` is a producer-issued analytics UUID, shared only across a known session. Optional `userId` is the application's governed identifier. Honor the usual account stamping and optional delivery timestamp. Disallow unrelated envelope data for this family, including unknown top-level extensions, URLs, identifiers, anonymous IDs and request bodies. Check the original key set before a permissive JSON decoder can discard it. Accept the normal encoder's absent/null optional envelope representation consistently with the published examples.
+
+Common optional properties are `clientName`, `clientVersion`, `serverVersion`, `protocolVersion` and `model`. Labels, including the server key, use 1–128 case-sensitive ASCII letters, digits, dot, underscore or hyphen. Omit unrecognized labels at the producer. All properties form a closed set per event. A tool call requires registered `toolName`, numeric `durationMs` (finite, 0 through 86,400,000 inclusive) and `outcome` in success, tool_error, protocol_error, cancelled. A failed call may include one `errorKind` from validation, permission, timeout, rate_limited, cancelled, internal, other. Optional `intentTag` is a producer-mapped category, never an agent sentence. Successful calls omit errorKind. A list response may include nonnegative integer `toolCount` up to 65,535 for that response page. Initialize and unknown-tool observations take only common fields. Missing-capability observations require `capabilityTag` from the producer's configured categories, including the fallback other. Unknown-tool observations omit the attempted name. Unknown, pending and input-required outcomes contribute no completed call.
+
+Extend the public catalog so producers can discover closed properties, label constraints, numeric bounds and enum values. Document envelope and conditional rules in the guide. Version the catalog shape if it gains metadata and verify the previous catalog still decodes. Keep previously published event versions and extra-property behavior for unrelated names. Generate the catalog and affected OpenAPI schemas. Edit `docs/guides/send-events.md` and `docs/guides/haskell-sdk.md`. Use the existing Haskell `track` with a `baseEvent` of source `Agent` and a stable ID; the convenience builder currently sets `Service`. Add the example below as a shared fixture with fixed UUIDs and dates, plus distinct discovery and failure examples. In tests set fixture timestamps to an owned retained UTC interval.
+
+```json
+{
+  "eventId": "488db263-b0db-41bd-8395-d8f315b18a40",
+  "eventName": "mcp_tool_call",
+  "schemaVersion": 1,
+  "source": "agent",
+  "sourceService": "docs",
+  "occurredAt": "2026-11-26T12:00:00Z",
+  "receivedAt": "2026-11-26T12:00:00Z",
+  "sessionId": "ecbf02da-2465-4034-bd1a-f5012e12df12",
+  "context": {},
+  "properties": {"toolName": "search", "durationMs": 100, "outcome": "success"}
+}
+```
+
+**Milestone 2. Carry eligibility through persistence.** Set a private MCP eligibility bit at first acceptance. Version the queue envelope, decode naked and v1/v2 messages with the bit false, preserve existing trait behavior and recheck the MCP flag against the typed fact at write time. Inspect the PostgreSQL queue disposition functions in `kansoku-core/src/Kansoku/Migrations.hs` for queue-version-specific erasure handling. Change released definitions only through an appended migration. Extend raw rows and the internal canonical projection with a default-false `mcp_analytics_valid` column. Update both manifests under `kansoku-server/migrations/`, embedded expectations and native assertions. Preserve stable reader projection order. Replayed legacy events retain their earlier disposition. There is no historical backfill.
+
+In `Kansoku.Ingest.Quarantine` retain reason codes and size only, or skip the diagnostic row, for these five names. Keep submitted property keys and values out of rejection text, telemetry and diagnostic payloads. Exercise normal, batch and beacon validation through their shared service. Document how to drain or coordinate old writers before enabling v3 queue production, apply explicit storage migrations first and enable instrumented producers last. Record the durable boundary in the service ADR corpus.
+
+Check other catalog-driven public projections at declaration time. In `kansoku-core/src/Kansoku/Users/History.hs`, a newly declared scalar can become visible on an old ad hoc event with the same name and version. Suppress MCP properties on historical rows lacking the private marker. Exercise that case with a legacy string containing a sentinel and verify that the corresponding public history response omits it. Keep ordinary historical event counts available under their existing semantics.
+
+
+## Concrete Steps
+
+
+From the Kansoku root, use the development shell. After updating source, regenerate both artifacts and use the repository-owned database fixtures. Include the MCP scenarios in packaged acceptance so the last command executes them.
+
+```bash
+nix develop -c just contracts
+nix develop -c just openapi
+nix develop -c just check
+nix develop -c just ch-migrations-acceptance
+nix develop -c just ch-migrations-replicated
+nix develop -c just acceptance
+```
+
+
+## Validation and Acceptance
+
+
+A write key sends the example to POST /v1/events and receives 202. The batch route accepts the good row and reports a zero-based rejection index for a negative duration, an argument object or an extra context field. GET /v1/schemas matches the committed artifact. On a pristine owned stack, resend the original JSON and force writer redelivery. Query the internal canonical source and observe one eligible row. A changed immutable payload with the same ID is rejected. A legacy raw row and a delayed v2 queue message with the same shape remain ineligible. A producer-supplied eligibility flag cannot create an eligible fact.
+
+With quarantine enabled, place a unique sentinel in a forbidden field. Check responses, rejection storage, queue, ClickHouse and captured application logs for its absence. Exercise a spoofed account, a non-MCP permissive event, a legacy identify and a web session as controls. Remove or expire an identified fixture through the existing administrative workflow and verify replay cannot reintroduce it. Run topology-specific migration assertions against owned fixtures. [Tenancy](../adr/0003-api-key-authentication-and-account-scoped-analytics.md) · [Web sessions](../adr/0013-whole-retained-replay-safe-web-sessions.md) · [Owned fixtures](../adr/0010-owned-executable-acceptance-environments.md)
+
+
+## Idempotence and Recovery
+
+
+Use the immutable ledger and the writer's existing redelivery. Give independent sample runs fresh fixture accounts or IDs. If migration verification fails, keep producers disabled, resume the explicit migration on the same owned fixture and recheck both layouts. A binary that only understands v2 cannot consume queued v3 messages. Drain them with the compatible writer before rolling a writer back. Do not erase accepted facts to retry setup.
+
+
+## Interfaces and Dependencies
+
+
+This child is ready immediately. Its handoff is a committed catalog revision, a sample accepted through public HTTP, an eligible canonical row, and a documented producer contract. Preserve the current public Haskell API for existing event producers. `analytics.events_canonical.mcp_analytics_valid` and the five exact v1 event names identify the read population.
