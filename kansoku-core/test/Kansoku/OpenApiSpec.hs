@@ -518,10 +518,15 @@ requestForPath manager port path
   | path == "/v1/events" = post manager port path (Aeson.encode sampleEvent)
   | path == "/v1/beacon" = post manager port path (Aeson.encode (Ingest.BeaconEnvelope "ksk_w_fixture" [Ingest.ingestEvent sampleEvent]))
   | path == "/v1/batch" = post manager port path (Aeson.encode [sampleEvent])
-  | otherwise = get manager port (Text.replace "{id}" "00000000-0000-0000-0000-000000000000" path <> metricQuery path)
+  | otherwise = get manager port (resolvedPath <> metricQuery path)
+  where
+    resolvedPath = Text.replace "{id}" uuid (Text.replace "{sessionId}" uuid path)
+    uuid = "00000000-0000-0000-0000-000000000000"
 
 metricQuery :: Text -> Text
 metricQuery path
+  | path == "/mcp/breakdown" = base <> "&by=tool"
+  | path == "/mcp/sessions/{sessionId}/events" = base <> "&server=sample"
   | path == "/metrics/funnel" = base <> "&steps=signup_started,signup_completed"
   | path == "/metrics/retention" = base <> "&days=1,7"
   | path == "/metrics/experiments/conversion" = base <> "&experiment=checkout_v2&event=purchase_completed"

@@ -54,7 +54,8 @@ import Kansoku.Event
   )
 import Kansoku.Ingest.Api qualified as Ingest
 import Kansoku.Ingest.RequestContext (emptyRequestContext)
-import Kansoku.Mcp.Handler (mcpServer)
+import Kansoku.Mcp.Api qualified as Mcp
+import Kansoku.Mcp.Types qualified as Mcp
 import Kansoku.Metrics.Api qualified as Metrics
 import Kansoku.Metrics.Definition qualified as Definition
 import Kansoku.Metrics.DefinitionApi qualified as Definition
@@ -335,7 +336,7 @@ sentinelKansokuServer =
   Api.KansokuAPI
     { Api.ingest = sentinelIngestServer,
       Api.metrics = sentinelMetricsServer,
-      Api.mcp = mcpServer (error "MCP routes unused in metric routing tests"),
+      Api.mcp = sentinelMcp,
       Api.analyses = sentinelAnalyses,
       Api.metricDefinitions = sentinelDefinitions,
       Api.users = sentinelUsers,
@@ -430,6 +431,18 @@ sentinelDefinitions =
   where
     definition = Definition.CustomSimple (Definition.MetricDefinition "sample" Nothing ["payment_completed"] Definition.Count Nothing Nothing [] [] Nothing)
     sample def = Definition.SavedMetric UUID.nil def (read "2026-07-01 00:00:00 UTC") (read "2026-07-01 00:00:00 UTC")
+
+sentinelMcp :: Mcp.McpRoutes (AsServerT Handler)
+sentinelMcp =
+  Mcp.McpRoutes
+    { Mcp.overview = \_ _ _ _ -> pure (Response.KansokuOk (Mcp.McpOverview totals [])),
+      Mcp.breakdown = \_ _ _ _ by _ -> pure (Response.KansokuOk (Mcp.McpBreakdown by [])),
+      Mcp.sessions = \_ _ _ _ _ -> pure (Cohort.PageOk emptyPage),
+      Mcp.sessionEvents = \_ _ _ _ _ _ -> pure (Cohort.PageOk emptyPage)
+    }
+  where
+    totals = Mcp.McpSummary 0 0 Nothing Nothing Nothing 0 0 0 0 0 0 0
+    emptyPage = Relay.Connection [] (Relay.PageInfo False False Nothing Nothing)
 
 sentinelUsers :: Users.Users (AsServerT Handler)
 sentinelUsers =
