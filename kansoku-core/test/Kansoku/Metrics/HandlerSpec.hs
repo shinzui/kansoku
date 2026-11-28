@@ -10,6 +10,7 @@ import Kansoku.Api.Response qualified as Response
 import Kansoku.Auth.Handler (authContextWith)
 import Kansoku.ClickHouse (QueryPool)
 import Kansoku.Event (defaultRegistry, schemaCatalog)
+import Kansoku.Mcp.Handler (mcpServer)
 import Kansoku.Metrics.Handler (metricsServer)
 import Kansoku.Metrics.RoutingSpec (sentinelContext, sentinelIngestServer, sentinelPrincipal)
 import Kansoku.Server (envelopeFormatters)
