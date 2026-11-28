@@ -66,7 +66,9 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 
 ## Outcomes & Retrospective
 
-The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. This is direct native evidence. Packaged and replicated gates are pending.
+The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. The repository check passed with 567 deterministic core examples, including the catalog compatibility and queue version cases, plus generated-contract, profile and telemetry validation. The packaged direct ClickHouse gate passed 35 cases with zero failures or skips. Its evidence is in `.dev/acceptance/ch-migrations-q2lcpgd1`. Full service and replicated acceptance remain open.
+
+FRIC-43 was accepted. Listing the canonical columns explicitly fits the existing migration safety policy and preserves their positions.
 
 ```bash
 nix develop -c python3 scripts/generate_clickhouse_schema_expectation.py

@@ -38,8 +38,8 @@ The writer rechecks the typed fact and persists the marker on the raw row.
 Existing first-acceptance and erasure dispositions continue to apply.
 
 The canonical reader retains historical MCP events and their ordinary counts.
-It projects empty string and typed JSON objects for their properties until
-the first-acceptance marker is present. This protects user history and generic
+It projects an empty object in both the string and typed JSON property columns
+for rows without the first-acceptance marker. This protects user history and generic
 property dimensions as well as the dedicated MCP reads. Historical raw rows
 keep their original payload and a default-false marker. Existing web sessions
 continue to use web-source events.

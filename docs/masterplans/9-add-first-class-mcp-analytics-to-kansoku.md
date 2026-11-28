@@ -103,7 +103,7 @@ During implementation, EP-77 creates one service ADR in the profile-governed `do
 ## Progress
 
 
-EP-77 passed the owned direct ingest and writer roundtrip. Packaged and replicated acceptance remain open. EP-78 and EP-79 depend on the completed child and its committed contract.
+EP-77 passed the owned direct ingest and writer roundtrip, repository checks and the packaged direct migration gate. Full service and replicated acceptance remain open. EP-78 and EP-79 depend on the completed child and its committed contract.
 
 
 ## Surprises & Discoveries

@@ -1,6 +1,9 @@
 # Bundle Update Log
 
 ## 2026-11-28
+
+* **Update**: FRIC-43 accepted: Keep the explicit projection under the existing migration safety policy.
+
 * **Addition**: FRIC-43 records detour tooling friction with mori://shinzui/clickhouse-migrate: ClickHouse migration envelope rejects the SELECT REPLACE transformer
 
 ## 2026-11-14
