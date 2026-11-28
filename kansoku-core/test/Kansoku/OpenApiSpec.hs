@@ -139,7 +139,16 @@ spec = describe "Kansoku.Api.OpenApi.kansokuOpenApi" $ do
     Aeson.fromJSON (Aeson.toJSON value) `shouldBe` Aeson.Success value
     valueAt ["host"] (Aeson.toJSON (Users.UserHost Nothing 2 "2026-07-02T00:00:00.000Z")) `shouldBe` Just Aeson.Null
 
-  it "documents exactly the analytics and cohort paths with stable operation IDs" $ do
+  it "publishes nullable MCP sample metrics and a safe timeline projection" $ do
+    forM_ ["McpSummary", "McpDay"] $ \name ->
+      forM_ ["failureRate", "p50Ms", "p95Ms"] $ \field -> do
+        let schemaPath = ["components", "schemas", name]
+        lookupTextArray (schemaPath <> ["required"]) documentValue `shouldSatisfy` maybe False (elem field)
+        lookupTextArray (schemaPath <> ["properties", field, "type"]) documentValue `shouldBe` Just ["number", "null"]
+    forM_ ["userId", "properties", "context"] $ \field ->
+      valueAt ["components", "schemas", "McpObservation", "properties", field] documentValue `shouldBe` Nothing
+
+  it "documents exactly the application paths with stable operation IDs" $ do
     documentedPaths `shouldBe` expectedServedPaths
     fmap operationIdentity operationValues `shouldMatchList` expectedOperationIds
 
@@ -156,7 +165,7 @@ spec = describe "Kansoku.Api.OpenApi.kansokuOpenApi" $ do
                   else
                     if isRelayPage path method && Key.toText key == "400"
                       then do
-                        KeyMap.keys (objectAt ["content"] response) `shouldMatchList` (["application/json", "application/json;charset=utf-8"] <> ["application/problem+json" | "/users" `Text.isPrefixOf` path || path == "/analyses"])
+                        KeyMap.keys (objectAt ["content"] response) `shouldMatchList` (["application/json", "application/json;charset=utf-8"] <> ["application/problem+json" | "/users" `Text.isPrefixOf` path || path == "/analyses" || "/mcp/" `Text.isPrefixOf` path])
                         lookupText ["content", "application/json", "schema", "$ref"] response `shouldBe` Just "#/components/schemas/RelayPageError"
                       else do
                         let contents = objectAt ["content"] response
@@ -299,6 +308,10 @@ expectedServedPaths =
       "/cohorts/{id}",
       "/cohorts/{id}/members",
       "/cohorts/{id}/size",
+      "/mcp/overview",
+      "/mcp/breakdown",
+      "/mcp/sessions",
+      "/mcp/sessions/{sessionId}/events",
       "/metrics/acquisition",
       "/metrics/conversion",
       "/metrics/custom",
@@ -351,6 +364,10 @@ expectedOperationIds =
     ("/cohorts/{id}/members", "get", "getCohortsIdMembers"),
     ("/cohorts/{id}/members", "put", "putCohortsIdMembers"),
     ("/cohorts/{id}/size", "get", "getCohortsIdSize"),
+    ("/mcp/overview", "get", "getMcpOverview"),
+    ("/mcp/breakdown", "get", "getMcpBreakdown"),
+    ("/mcp/sessions", "get", "getMcpSessions"),
+    ("/mcp/sessions/{sessionId}/events", "get", "getMcpSessionsSessionIdEvents"),
     ("/metrics/acquisition", "get", "getMetricsAcquisition"),
     ("/metrics/conversion", "get", "getMetricsConversion"),
     ("/metrics/custom", "get", "getMetricsCustom"),
@@ -408,7 +425,7 @@ assertStatuses (path, method, operation) = do
   let actual = List.sort (Key.toText <$> KeyMap.keys (objectAt ["responses"] operation))
       success = if method == "post" && not ("/analyses" `Text.isPrefixOf` path || "/cohorts" `Text.isPrefixOf` path || "/metric-definitions" `Text.isPrefixOf` path) then "202" else "200"
       authStatuses
-        | "/metrics/" `Text.isPrefixOf` path || "/analyses" `Text.isPrefixOf` path || "/metric-definitions" `Text.isPrefixOf` path || "/cohorts" `Text.isPrefixOf` path || "/users" `Text.isPrefixOf` path || path == "/v1/beacon" = ["401", "403"]
+        | requiresServiceToken path || path == "/v1/beacon" = ["401", "403"]
         | otherwise = ["401"]
       expected
         | path == "/v1/schemas" = ["200", "405", "406", "413", "500"]
@@ -438,11 +455,15 @@ assertSecurity (path, _method, operation) =
     ("/v1/schemas", securityValue) ->
       expectationFailure ("public schema operation unexpectedly secured: " <> show securityValue)
     (_, Just (Aeson.Array requirements))
-      | "/metrics/" `Text.isPrefixOf` path || "/analyses" `Text.isPrefixOf` path || "/metric-definitions" `Text.isPrefixOf` path || "/cohorts" `Text.isPrefixOf` path || "/users" `Text.isPrefixOf` path ->
+      | requiresServiceToken path ->
           requirements `shouldSatisfy` any (containsObjectKey "serviceToken")
       | otherwise ->
           requirements `shouldSatisfy` any (containsObjectKey "writeKey")
     (_, securityValue) -> expectationFailure ("missing operation security for " <> Text.unpack path <> ": " <> show securityValue)
+
+requiresServiceToken :: Text -> Bool
+requiresServiceToken path =
+  any (`Text.isPrefixOf` path) ["/metrics/", "/analyses", "/metric-definitions", "/cohorts", "/users", "/mcp/"]
 
 containsObjectKey :: Text -> Aeson.Value -> Bool
 containsObjectKey key = \case
@@ -585,4 +606,4 @@ operationParameterNames operation =
 
 -- These Relay endpoints use the released pagination 400 JSON exemption.
 isRelayPage :: Text -> Text -> Bool
-isRelayPage path method = method == "get" && path `elem` ["/analyses", "/metric-definitions", "/cohorts", "/cohorts/{id}/members", "/users", "/users/{userId}/events"]
+isRelayPage path method = method == "get" && path `elem` ["/analyses", "/metric-definitions", "/cohorts", "/cohorts/{id}/members", "/users", "/users/{userId}/events", "/mcp/sessions", "/mcp/sessions/{sessionId}/events"]
