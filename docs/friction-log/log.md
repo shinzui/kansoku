@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+* **Update**: FRIC-45 resolved: The SDK-required packaged run passed native recovery, native limits and the complete service and SDK gates.
+
+
 * **Addition**: FRIC-45 records detour tooling friction with mori://shinzui/kansoku: Packaged acceptance rebuilds its native recovery tests inside the timeout
 
 

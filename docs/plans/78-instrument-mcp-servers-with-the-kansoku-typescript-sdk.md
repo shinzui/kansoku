@@ -48,7 +48,7 @@ An MCP server author can instrument a real TypeScript server, invoke a tool and 
 
 
 - [x] 2026-11-28 — Packed ESM Node smoke, real SDK wire parity against the local receiver, and canonical observations from the packaged Kansoku writer passed.
-- [ ] The adapter, sample server and delivery checks pass over stdio and Streamable HTTP, including errors and unlinked calls.
+- [x] The adapter, sample server and delivery checks pass over stdio and Streamable HTTP, including errors and unlinked calls.
 
 
 ## Surprises & Discoveries
@@ -70,7 +70,11 @@ executable to the native recovery and limits scenarios.
 
 ## Outcomes & Retrospective
 
-The producer pins the accepted catalog at `b71eaf91d684dddbd38e2f0a863454d52a5ef940`. The focused packaged-service scenario verified two linked calls per transport, one failure on each, discovery, two unknown requests and one canonical call after retrying an acknowledged commit with identical bytes. Its private evidence is in `.dev/acceptance/cohort-bqcfsmt6`. Seven focused TypeScript tests covered terminal dispatch, concurrent sessions, reconnection, stateless attribution, partial acknowledgement, Retry-After, backpressure, and shutdown. The full SDK and coordinated packaged gates remain open.
+The producer pins the accepted catalog at `b71eaf91d684dddbd38e2f0a863454d52a5ef940`. The focused packaged-service scenario verified two linked calls per transport, one failure on each, discovery, two unknown requests and one canonical call after retrying an acknowledged commit with identical bytes. Its private evidence is in `.dev/acceptance/cohort-bqcfsmt6`. Seven focused TypeScript tests covered terminal dispatch, concurrent sessions, reconnection, stateless attribution, partial acknowledgement, Retry-After, backpressure, and shutdown. The final SDK checkout was
+`6d01fc1f6f6c031b4993d620acbf0a2176501dba`. At that revision, `nix develop -c just ci`
+passed, including native Node protocol tests, the packed ESM smoke, browser bundle size and
+SSR. The SDK-required packaged service run `run-mb1p7juz` passed with all MCP and browser
+scenarios enabled. FRIC-45 is resolved by reusing the already-built native test executable.
 
 
 

@@ -47,7 +47,7 @@ An operator opens MCP Analytics in the existing Kansoku dashboard, finds a faili
 ## Progress
 
 
-- [ ] The production UI client parses a seeded real report and the screen presents totals, tool quality and session detail using typed responses.
+- [x] The production UI client parses a seeded real report and the screen presents totals, tool quality and session detail using typed responses.
 - [ ] A real MCP client invocation through the packed SDK appears in the production UI with the expected failure and session context.
 
 
@@ -64,6 +64,14 @@ An operator opens MCP Analytics in the existing Kansoku dashboard, finds a faili
 
 ## Outcomes & Retrospective
 
+2026-11-28 — The production TypeScript decoder ran against the packaged backend
+before the full report was built. It parsed four seeded calls, one failure, a
+25% failure rate, p50 400 ms, p95 670 ms, empty model labels, UTC boundaries,
+scoped Relay pages and RFC 9457 validation. The three focused fake browser
+cases then passed, including an equal-time timeline, keyboard navigation,
+reload and Back, stateless activity, pagination, overflow narrowing and
+unavailable-service states. The vendored catalog is version 6 and records
+the accepted server handoff.
 
 
 

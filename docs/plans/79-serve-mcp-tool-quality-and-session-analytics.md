@@ -53,8 +53,7 @@ A service-token holder can answer which tools are used, how often they fail, how
 2026-11-28 — Both route families passed focused native HTTP acceptance in an owned
 stack. The four-call fixture yielded one failure, p50 400 ms and p95 670 ms. This
 run exercised writer redelivery, date clipping, both cursor directions, the
-1,000/1,001 group boundary, erasure and served OpenAPI. The full packaged gate
-remains open.
+1,000/1,001 group boundary, erasure and served OpenAPI. The full SDK-required packaged gate subsequently passed.
 
 
 ## Surprises & Discoveries
@@ -79,7 +78,8 @@ Relay pages, erasure and served OpenAPI. The native socket fault returned a
 retryable 503 and recovered in the same pool. The administrative retention
 scenario removed the expired session and preserved the fresh one. The
 deterministic check passed 572 core examples and 23 client examples. The
-broader packaged run with the required SDK remains an initiative gate.
+broader `KANSOKU_REQUIRE_SDK=1` packaged run also passed (`run-mb1p7juz`), including
+the required read fixture and retention.
 
 
 
