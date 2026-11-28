@@ -48,7 +48,7 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 
 
 - [x] 2026-11-28 — The owned direct stack accepted the shared HTTP fixture, accepted valid siblings in a mixed batch and beacon, and served catalog v6 matching the generated artifact.
-- [ ] The packaged writer stores only newly governed observations as eligible across retries, upgrades and both deployment topologies.
+- [x] 2026-11-28 — The packaged writer and owned migration scenarios verified first-acceptance eligibility, delayed v2 delivery, historical projection, erasure, and the appended schema on both deployment topologies.
 
 
 ## Surprises & Discoveries
@@ -69,7 +69,7 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 
 ## Outcomes & Retrospective
 
-The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. The repository check passed with 567 deterministic core examples, including the catalog compatibility and queue version cases, plus generated-contract, profile and telemetry validation. The packaged direct ClickHouse gate passed 35 cases with zero failures or skips. Its evidence is in `.dev/acceptance/ch-migrations-q2lcpgd1`. The focused MCP scenario also passed against the packaged server. Its evidence is in `.dev/acceptance/cohort-8h3jl4z5`. The full service run and remaining replicated cases are pending.
+The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. The repository check passed with 567 deterministic core examples, including the catalog compatibility and queue version cases, plus generated-contract, profile and telemetry validation. The packaged direct ClickHouse gate passed 35 cases with zero failures or skips. Its evidence is in `.dev/acceptance/ch-migrations-q2lcpgd1`. The focused MCP scenario also passed against the packaged server. Its evidence is in `.dev/acceptance/cohort-8h3jl4z5`. The two-replica gate passed the 15 native cases and the packaged full and hyphenated-cluster cases. Native full checks ran 85 query and metrics examples. The full packaged service runner passed, including its required MCP roundtrip and administrative regression cases. Its sanitized evidence is in `.dev/acceptance/run-kpbbo0yd/sanitized`.
 
 FRIC-43 was accepted. Listing the canonical columns explicitly fits the existing migration safety policy and preserves their positions. FRIC-44 was resolved by adopting the shared recovery-set producer for the replicated upgrade.
 

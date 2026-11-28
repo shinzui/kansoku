@@ -68,7 +68,7 @@ The producer repository pins committed server contracts and currently distribute
 
 | # | Title | Path | Hard deps | Soft deps | Status |
 |---|---|---|---|---|---|
-| EP-77 | Accept and publish the MCP analytics event contract | [77-accept-and-publish-the-mcp-analytics-event-contract.md](../plans/77-accept-and-publish-the-mcp-analytics-event-contract.md) | None | None | In Progress |
+| EP-77 | Accept and publish the MCP analytics event contract | [77-accept-and-publish-the-mcp-analytics-event-contract.md](../plans/77-accept-and-publish-the-mcp-analytics-event-contract.md) | None | None | Complete |
 | EP-78 | Instrument MCP servers with the Kansoku TypeScript SDK | [78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md](../plans/78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md) | EP-77 | None | Not Started |
 | EP-79 | Serve MCP tool quality and session analytics | [79-serve-mcp-tool-quality-and-session-analytics.md](../plans/79-serve-mcp-tool-quality-and-session-analytics.md) | EP-77 | None | Not Started |
 | EP-80 | Explore MCP analytics in the Kansoku dashboard | [80-explore-mcp-analytics-in-the-kansoku-dashboard.md](../plans/80-explore-mcp-analytics-in-the-kansoku-dashboard.md) | EP-79 to start, EP-78 for milestone 2 | None | Not Started |
@@ -103,7 +103,7 @@ During implementation, EP-77 creates one service ADR in the profile-governed `do
 ## Progress
 
 
-EP-77 passed the owned direct ingest and writer roundtrip, repository checks and the packaged direct migration gate. Full service and replicated acceptance remain open. EP-78 and EP-79 depend on the completed child and its committed contract.
+EP-77 is complete. The repository check, direct and replicated migration gates, and full packaged acceptance passed. EP-78 and EP-79 can consume the committed catalog, fixture and canonical eligibility marker.
 
 
 ## Surprises & Discoveries
