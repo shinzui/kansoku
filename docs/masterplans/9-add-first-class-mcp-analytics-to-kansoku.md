@@ -71,7 +71,7 @@ The producer repository pins committed server contracts and currently distribute
 | EP-77 | Accept and publish the MCP analytics event contract | [77-accept-and-publish-the-mcp-analytics-event-contract.md](../plans/77-accept-and-publish-the-mcp-analytics-event-contract.md) | None | None | Complete |
 | EP-78 | Instrument MCP servers with the Kansoku TypeScript SDK | [78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md](../plans/78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md) | EP-77 | None | Complete |
 | EP-79 | Serve MCP tool quality and session analytics | [79-serve-mcp-tool-quality-and-session-analytics.md](../plans/79-serve-mcp-tool-quality-and-session-analytics.md) | EP-77 | None | Complete |
-| EP-80 | Explore MCP analytics in the Kansoku dashboard | [80-explore-mcp-analytics-in-the-kansoku-dashboard.md](../plans/80-explore-mcp-analytics-in-the-kansoku-dashboard.md) | EP-79 to start, EP-78 for milestone 2 | None | In Progress |
+| EP-80 | Explore MCP analytics in the Kansoku dashboard | [80-explore-mcp-analytics-in-the-kansoku-dashboard.md](../plans/80-explore-mcp-analytics-in-the-kansoku-dashboard.md) | EP-79 to start, EP-78 for milestone 2 | None | Complete |
 
 
 ## Dependency Graph
@@ -103,7 +103,7 @@ During implementation, EP-77 creates one service ADR in the profile-governed `do
 ## Progress
 
 
-EP-77 through EP-79 are complete. The SDK-required packaged service gate passed. EP-80 has passed the seeded production client and the packed SDK journey in the production browser. The broader console regression check is running.
+All four children are complete. The SDK-required service gate and the owned MCP production-browser journey passed. The dashboard child records the verified pre-existing Health failures and the legacy browser suite’s external seed dependency.
 
 
 ## Surprises & Discoveries
@@ -131,6 +131,19 @@ The Mori registry is stale for kansoku-ts ADR-6 and for this initiative's own pl
 
 ## Outcomes & Retrospective
 
+Kansoku accepts the five governed MCP observations through the normal writer
+and serves four service-token reads from eligible canonical facts. The
+packaged gate passed with the actual Node producer, and direct and replicated
+migration tests qualified the new eligibility projection. The dashboard
+provides exact range totals, tool quality, explicit reported gaps and a scoped
+session timeline. It defaults to 30 complete UTC days and offers **Today so
+far** as an explicit partial-day selection.
+
+The production dashboard, packaged backend and packed SDK agreed on three
+calls, one failure, two linked calls and one observed session. The failure was
+Unreported and the second account was empty. The read and browser plans record
+the tested revisions and acceptance evidence.
+[Dashboard proof](../plans/80-explore-mcp-analytics-in-the-kansoku-dashboard.md)
 
 
 

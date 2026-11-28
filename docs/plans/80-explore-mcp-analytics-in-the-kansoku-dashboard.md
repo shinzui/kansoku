@@ -48,12 +48,17 @@ An operator opens MCP Analytics in the existing Kansoku dashboard, finds a faili
 
 
 - [x] The production UI client parses a seeded real report and the screen presents totals, tool quality and session detail using typed responses.
-- [ ] A real MCP client invocation through the packed SDK appears in the production UI with the expected failure and session context.
+- [x] A real MCP client invocation through the packed SDK appears in the production UI with the expected failure and session context.
 
 
 ## Surprises & Discoveries
 
-
+2026-11-28 — The legacy serial browser suite still requires an external web
+analytics seed. An owned MCP account reached its pre-existing missing LCP
+tile. The broad fake-browser suite also hit two Health failures reproduced at
+the pre-MCP revision `b3f4560` with separate listeners.
+[FRIC-46](../friction-log/46-legacy-real-browser-suite-needs-an-external-web-analytics-seed.md)
+[FRIC-47](../friction-log/47-broad-fake-browser-suite-fails-two-existing-health-report-checks.md)
 
 
 ## Decision Log
@@ -72,6 +77,34 @@ cases then passed, including an equal-time timeline, keyboard navigation,
 reload and Back, stateless activity, pagination, overflow narrowing and
 unavailable-service states. The vendored catalog is version 6 and records
 the accepted server handoff.
+
+The owned `test:mcp-live` run `run-i3yS6p` used these build revisions.
+
+| Checkout | Tested commit |
+|---|---|
+| [Kansoku](mori://shinzui/kansoku) | `d1c0272039170392beb0caacfc1eb385f66f9477` |
+| [TypeScript SDK](mori://shinzui/kansoku-ts) | `6d01fc1f6f6c031b4993d620acbf0a2176501dba` |
+| [Dashboard](mori://shinzui/kansoku-ui) | `67cd1f62b3a9a3dbb479a64fdcd51ecaf1b5be81` |
+
+The driver packed and installed the Node artifact in a fresh sample directory,
+invoked a real MCP client, and then started the production dashboard. The
+independent public API read agreed with Chromium on 3 calls, 1 failure
+(33.3%), 2 linked calls and 1 observed session for `example-docs` with **Today
+so far** selected. The session showed success followed by a tool error and the
+error category breakdown showed 1 Unreported failure. The second service-token
+connection returned zero calls, null latency and rate, and no session. The
+browser sent requests through Start and carried no service credential. The
+driver recorded the public report, revisions and browser summary with its
+owned process inventory.
+
+Dashboard typechecking, lint, formatting, production build, 898 deterministic
+tests and the UI ADR check passed. The required MCP real-browser case ran without
+skips. The broad fake-browser run had 408 passes and three failures. The catalog
+assertion was updated for the five new event names and the six-case browser
+catalog suite then passed. The two remaining Health failures reproduced on
+the pre-MCP revision. The legacy real-browser suite passed three cases before
+its missing LCP seed stopped the serial run. FRIC-46 and FRIC-47 record these
+baseline gaps.
 
 
 

@@ -2,6 +2,18 @@
 
 ## 2026-11-28
 
+* **Update**: FRIC-47 accepted: Reproduced both failures on the pre-feature dashboard with fresh listeners and dependencies.
+
+
+* **Update**: FRIC-46 accepted: Verified the existing missing-seed condition and separated the recorded coverage.
+
+
+* **Addition**: FRIC-47 records detour tooling friction with mori://shinzui/kansoku-ui: Broad fake-browser suite fails two existing Health report checks
+
+
+* **Addition**: FRIC-46 records detour tooling friction with mori://shinzui/kansoku-ui: Legacy real-browser suite needs an external web analytics seed
+
+
 * **Update**: FRIC-45 resolved: The SDK-required packaged run passed native recovery, native limits and the complete service and SDK gates.
 
 
