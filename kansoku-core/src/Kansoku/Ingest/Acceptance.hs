@@ -21,7 +21,7 @@ import Hasql.Pool qualified as Pool
 import Hasql.Statement qualified as Statement
 import Hasql.Transaction qualified as T
 import Hasql.Transaction.Sessions qualified as T
-import Kansoku.Event (AccountId (..), AnalyticsEvent, EventId (..), ValidationError (..))
+import Kansoku.Event (AccountId (..), AnalyticsEvent, EventId (..), ValidationError (..), isMcpAnalyticsEvent, mcpAnalyticsEligible, mcpAnalyticsEnvelopeValid)
 import Kansoku.Ingest.Api (IngestEvent (..))
 import Kansoku.Ingest.Queue (encodeQueuedEvent)
 import Kansoku.Ingest.QueuedEvent (QueuedEvent, enrichedQueuedEvent)
@@ -83,11 +83,11 @@ acceptQueuedBatch pool queue account validate inputs =
       existing <- T.statement key lookupHash
       result <- case existing of
         Just stored -> pure (replay stored)
-        Nothing -> case validate input of
+        Nothing -> case validateNew input of
           Left errors -> pure (Rejected errors)
           Right (candidate, adjustment) -> do
             let event = candidate ^. #event & #accountId ?~ account & #eventId .~ (parsedEvent input ^. #eventId)
-                queued = candidate & #event .~ event
+                queued = candidate & #event .~ event & #mcpAnalyticsEligible .~ mcpAnalyticsEligible event
             claimed <- T.statement (fst key, snd key, digest) claimIdentity
             case claimed of
               Just _ -> do
@@ -100,6 +100,10 @@ acceptQueuedBatch pool queue account validate inputs =
                 stored <- T.statement key lookupHash
                 pure (maybe (Rejected [EventIdConflict]) replay stored)
       pure (eventIndex, result)
+    validateNew input
+      | isMcpAnalyticsEvent (parsedEvent input ^. #eventName) && not (mcpAnalyticsEnvelopeValid (originalPayload input)) =
+          Left [InvalidMcpEnvelope]
+      | otherwise = validate input
 
 trafficLock :: Statement.Statement () Bool
 trafficLock =

@@ -48,7 +48,8 @@ kansokuApplicationMigrations = do
   recoverySets <- sqlMigration "0015-maintenance-recovery-sets" recoverySetsSql
   rebindings <- sqlMigration "0016-clickhouse-server-rebindings" rebindingsSql
   processObservations <- sqlMigration "0017-clickhouse-repair-observations" processObservationsSql
-  migrationComponent "kansoku" (Set.singleton "pgmq") (apiKeys :| [rejections, acceptance, maintenance, cohorts, definitions, administration, replicatedAdministration, replicatedJobs, analyses, drainAttempts, drainAudit, migrationAudit, drainFreshness, recoverySets, rebindings, processObservations])
+  queueV3 <- sqlMigration "0018-queue-v3-disposition" queueV3DispositionSql
+  migrationComponent "kansoku" (Set.singleton "pgmq") (apiKeys :| [rejections, acceptance, maintenance, cohorts, definitions, administration, replicatedAdministration, replicatedJobs, analyses, drainAttempts, drainAudit, migrationAudit, drainFreshness, recoverySets, rebindings, processObservations, queueV3])
 
 apiKeysSql :: ByteString
 apiKeysSql =
@@ -391,4 +392,29 @@ processObservationsSql =
     FOREIGN KEY (session_id,entry) REFERENCES kansoku.clickhouse_migration_entry_audit(session_id,entry)
   );
   CREATE INDEX clickhouse_repair_observations_session ON kansoku.clickhouse_repair_observations(session_id,id DESC);
+  """
+
+queueV3DispositionSql :: ByteString
+queueV3DispositionSql =
+  """
+  CREATE OR REPLACE FUNCTION kansoku.apply_event_disposition(body jsonb, scrub_identity boolean, scrub_traits boolean, drop_fingerprint boolean DEFAULT false)
+  RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $$
+  DECLARE wrapped boolean := body ? 'queueVersion' AND jsonb_typeof(body->'event')='object';
+          event jsonb := CASE WHEN wrapped THEN body->'event' ELSE body END;
+  BEGIN
+    IF coalesce(scrub_identity,false) THEN
+      event := event - 'anonymousId' - 'identifiers' - 'sessionId';
+      IF event->>'eventName'='alias' THEN
+        event := jsonb_set(event,'{properties}',coalesce(event->'properties','{}')-'previousId'-'newId');
+      END IF;
+    END IF;
+    IF coalesce(scrub_traits,false) AND event->>'eventName' IN ('identify','identify_once') THEN
+      event := jsonb_set(event,'{properties}','{}');
+      IF wrapped AND body->>'queueVersion' IN ('2','3') THEN body := jsonb_set(body,'{traitsEligible}','false'); END IF;
+    END IF;
+    IF coalesce(drop_fingerprint,false) AND jsonb_typeof(event->'identifiers')='object' THEN
+      event := jsonb_set(event,'{identifiers}',(event->'identifiers')-'fingerprint');
+    END IF;
+    RETURN CASE WHEN wrapped THEN jsonb_set(body,'{event}',event) ELSE event END;
+  END $$;
   """

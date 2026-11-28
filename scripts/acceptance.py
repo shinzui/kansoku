@@ -18,6 +18,7 @@ from clickhouse_migrations_acceptance import verify as verify_clickhouse_migrati
 from shared_clickhouse_maintenance_acceptance import verify as verify_shared_maintenance
 from ingest_acceptance import verify_ingest
 from json_storage_acceptance import verify_json_storage
+from mcp_analytics_acceptance import verify_mcp_contract
 from acceptance_fixture_isolation import verify_fixture_isolation
 from activity_acceptance import verify_activity, verify_calendar_retention
 from funnel_acceptance import verify_funnels
@@ -324,6 +325,10 @@ def main():
                                 assert json.loads(output)['stage'] == 'complete'
                             verify_users(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'], erase_user=erase_read_user)
                             if not mode:
+                                verify_mcp_contract(base, credentials['enrichment_write'], credentials['enrichment_service'],
+                                                    env=env, account='mp4_enrichment', erase_user=erase_read_user,
+                                                    log=ROOT / (name + '.log'))
+                                (SAFE / 'mcp-contract.log').write_text('Required MCP ingest/eligibility scenario passed.\n')
                                 verify_fixture_isolation(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'], env=env)
                             if sdk:
                                 # mori://shinzui/kansoku-ts (test/live/traits.test.ts; artifact-level URI pending).

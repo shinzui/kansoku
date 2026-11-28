@@ -16,18 +16,19 @@ module Kansoku.Ingest.Api
   )
 where
 
-import Data.Aeson (Object, Value (Object), withObject, (.:))
+import Data.Aeson (Object, Value (Object, String), withObject, (.:))
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Decoding (toEitherValue)
 import Data.Aeson.Decoding.ByteString.Lazy (lbsToTokens)
 import Data.Aeson.Decoding.Tokens (TkRecord (..), Tokens (..))
+import Data.Aeson.KeyMap qualified as KM
 import Data.Aeson.Types (parseEither)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Set qualified as Set
 import Data.Text qualified as Text
 import Kansoku.Api.Response (AcceptedResponses, KansokuResult, ProblemJSON)
 import Kansoku.Auth.Api (BeaconContext, IngestAuth)
-import Kansoku.Event (AnalyticsEvent)
+import Kansoku.Event (AnalyticsEvent, EventName (..), isMcpAnalyticsEvent)
 import Kansoku.Prelude
 import Network.HTTP.Media ((//), (/:))
 import Servant.API
@@ -141,7 +142,10 @@ data IngestEvent = IngestEvent
 
 instance FromJSON IngestEvent where
   parseJSON = withObject "AnalyticsEvent" $ \object ->
-    IngestEvent <$> parseJSON (Object object) <*> pure object
+    let parsed = IngestEvent <$> parseJSON (Object object) <*> pure object
+     in case KM.lookup "eventName" object of
+          Just (String name) | isMcpAnalyticsEvent (EventName name) -> parsed <|> fail "invalid MCP analytics event JSON"
+          _ -> parsed
 
 instance ToJSON IngestEvent where
   toJSON = Object . originalPayload

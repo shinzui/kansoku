@@ -21,6 +21,8 @@ import Kansoku.Event
   ( AnalyticsEvent,
     EventId (..),
     ValidationError (..),
+    isMcpAnalyticsEvent,
+    mcpAnalyticsIdValid,
     renderValidationError,
     validateEvent,
   )
@@ -66,7 +68,9 @@ rejection :: Int -> AnalyticsEvent -> [ValidationError] -> RejectedEvent
 rejection eventIndex event errs =
   RejectedEvent
     { index = eventIndex,
-      eventId = let value = unEventId (event ^. #eventId) in if Text.null value then Nothing else Just value,
+      eventId =
+        let value = unEventId (event ^. #eventId)
+         in if Text.null value || (isMcpAnalyticsEvent (event ^. #eventName) && not (mcpAnalyticsIdValid value)) then Nothing else Just value,
       errors = renderValidationError <$> errs
     }
 
@@ -81,14 +85,7 @@ partitionBatch events =
         Right acceptedEvent -> (acceptedEvent : acceptedEvents, rejectedEvents)
         Left validationErrs ->
           ( acceptedEvents,
-            RejectedEvent
-              { index = eventIndex,
-                eventId =
-                  let rawEventId = unEventId (event ^. #eventId)
-                   in if Text.null rawEventId then Nothing else Just rawEventId,
-                errors = renderValidationError <$> validationErrs
-              }
-              : rejectedEvents
+            rejection eventIndex event validationErrs : rejectedEvents
           )
 
 validationFailure :: [ValidationError] -> KansokuResult a

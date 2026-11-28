@@ -23,6 +23,11 @@ provenance:
       at: 2026-11-27T20:13:19Z
       mode: "update"
       note: "Apply review: image migration lists, ADR handle and adr-check, acceptance registration ownership"
+    - model: "gpt-6.2-sol"
+      harness: "codex-cli"
+      at: 2026-11-28T18:52:55Z
+      mode: "implement"
+      note: "Implement the governed wire contract and first-acceptance eligibility"
 ---
 
 # Accept and publish the MCP analytics event contract
@@ -42,11 +47,13 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 ## Progress
 
 
-- [ ] A valid call and mixed batch pass the public contract. The catalog, generator and examples agree.
+- [x] 2026-11-28 — The owned direct stack accepted the shared HTTP fixture, accepted valid siblings in a mixed batch and beacon, and served catalog v6 matching the generated artifact.
 - [ ] The packaged writer stores only newly governed observations as eligible across retries, upgrades and both deployment topologies.
 
 
 ## Surprises & Discoveries
+
+2026-11-28 — The public user history and generic metrics both consume canonical properties. The canonical view masks string and typed JSON properties for historical rows with MCP names. Session queries also mask pre-existing raw web attribution for those names. The embedding SQL validator required listing the canonical columns explicitly in their established order. [FRIC-43](../friction-log/43-clickhouse-migration-envelope-rejects-the-select-replace-transformer.md)
 
 
 
@@ -59,6 +66,12 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 
 ## Outcomes & Retrospective
 
+The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. This is direct native evidence. Packaged and replicated gates are pending.
+
+```bash
+nix develop -c python3 scripts/generate_clickhouse_schema_expectation.py
+nix develop -c python3 scripts/mcp_analytics_acceptance.py
+```
 
 
 

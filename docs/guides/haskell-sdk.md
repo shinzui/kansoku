@@ -4,6 +4,7 @@ title: "Use the Haskell SDK"
 description: "Integrate the buffered Haskell producer SDK and typed clients with explicit schema versions, retries, identity helpers and trait writes."
 docId: DOC-8
 tags: ["sdk", "haskell", "ingestion", "clients"]
+timestamp: 2026-11-28T18:59:54Z
 generated:
   by: process:codex
   at: "2026-10-16T01:18:47Z"
@@ -83,6 +84,35 @@ Set `sourceService` in `ClientConfig` to identify the emitting service. `EventId
 optional `userId`, `anonymousId`, `identifiers`, `organizationId`, `accountId`, and `sessionId`.
 The authenticated credential remains authoritative for account scoping, so the server overwrites
 the SDK's optional `accountId`.
+
+## Track a completed MCP tool call
+
+Use `track` with a `baseEvent` of source `Agent`. Generate the observation ID once and
+reuse the event for delivery retries. Use the dispatch start time for `startedAt`.
+
+```haskell
+import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Time (UTCTime)
+import Kansoku.Client (Client, track)
+import Kansoku.Event
+
+trackSearch :: Client -> EventId -> UTCTime -> Double -> IO ()
+trackSearch client observationId startedAt elapsedMs =
+  track client $
+    (baseEvent observationId (EventName "mcp_tool_call") Agent startedAt startedAt)
+      { sourceService = Just "docs"
+      , schemaVersion = Just 1
+      , properties = KeyMap.fromList
+          [ ("toolName", Aeson.String "search")
+          , ("durationMs", Aeson.toJSON elapsedMs)
+          , ("outcome", Aeson.String "success")
+          ]
+      }
+```
+
+See the [MCP wire contract](send-events.md#mcp-server-observations) for discovery, failure
+categories, and optional session attribution.
 
 ## Lifecycle and loss accounting
 

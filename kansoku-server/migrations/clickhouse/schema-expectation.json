@@ -446,6 +446,15 @@
       "compression_codec": "",
       "default_expression": "",
       "default_kind": "",
+      "name": "mcp_analytics_valid",
+      "position": 38,
+      "table": "events_canonical",
+      "type": "Bool"
+    },
+    {
+      "compression_codec": "",
+      "default_expression": "",
+      "default_kind": "",
       "name": "event_id",
       "position": 1,
       "table": "events_raw",
@@ -772,6 +781,15 @@
       "default_kind": "DEFAULT",
       "name": "governed_traits_valid",
       "position": 37,
+      "table": "events_raw",
+      "type": "Bool"
+    },
+    {
+      "compression_codec": "",
+      "default_expression": "false",
+      "default_kind": "DEFAULT",
+      "name": "mcp_analytics_valid",
+      "position": 38,
       "table": "events_raw",
       "type": "Bool"
     },
@@ -2559,7 +2577,7 @@
     }
   ],
   "databaseEngine": "Atomic",
-  "planSha256": "dbb1955a756b226e20dec7f918414d88f302357c94e1c4448caffbfe5ea72288",
+  "planSha256": "66fec26d0c69b97271a3a4e0d12cde12a700723afa3798203e75c378ad16f486",
   "schemaVersion": 1,
   "serverArtifact": {
     "id": "lts-native",
@@ -2611,7 +2629,7 @@
       "sorting_key": ""
     },
     {
-      "create_table_query": "CREATE VIEW analytics.events_canonical (`event_id` String, `event_name` LowCardinality(String), `source` LowCardinality(String), `source_service` String, `occurred_at` DateTime64(3, 'UTC'), `received_at` DateTime64(3, 'UTC'), `anonymous_id` String, `user_id` String, `organization_id` String, `account_id` String, `session_id` String, `url` String, `referrer` String, `utm_source` LowCardinality(String), `utm_medium` LowCardinality(String), `utm_campaign` LowCardinality(String), `utm_content` String, `utm_term` String, `correlation_id` String, `causation_id` String, `source_event_id` String, `source_global_position` Nullable(UInt64), `properties` String, `context` String, `identifiers` String, `schema_version` UInt16, `browser_family` LowCardinality(String), `os_family` LowCardinality(String), `device_class` LowCardinality(String), `is_bot` Bool, `channel` LowCardinality(String), `country_code` LowCardinality(String), `enrichment_version` UInt16, `governed_traits_valid` Bool, `properties_json` JSON, `identity_context_key` String, `context_json` JSON(max_dynamic_paths = 256)) AS SELECT *, properties_json, identity_context_key, context_json FROM analytics.events_raw FINAL WHERE occurred_at >= (SELECT argMax(cutoff, revision) FROM analytics.retention_policy)",
+      "create_table_query": "CREATE VIEW analytics.events_canonical (`event_id` String, `event_name` LowCardinality(String), `source` LowCardinality(String), `source_service` String, `occurred_at` DateTime64(3, 'UTC'), `received_at` DateTime64(3, 'UTC'), `anonymous_id` String, `user_id` String, `organization_id` String, `account_id` String, `session_id` String, `url` String, `referrer` String, `utm_source` LowCardinality(String), `utm_medium` LowCardinality(String), `utm_campaign` LowCardinality(String), `utm_content` String, `utm_term` String, `correlation_id` String, `causation_id` String, `source_event_id` String, `source_global_position` Nullable(UInt64), `properties` String, `context` String, `identifiers` String, `schema_version` UInt16, `browser_family` LowCardinality(String), `os_family` LowCardinality(String), `device_class` LowCardinality(String), `is_bot` Bool, `channel` LowCardinality(String), `country_code` LowCardinality(String), `enrichment_version` UInt16, `governed_traits_valid` Bool, `properties_json` JSON, `identity_context_key` String, `context_json` JSON(max_dynamic_paths = 256), `mcp_analytics_valid` Bool) AS WITH (NOT raw.mcp_analytics_valid) AND (raw.event_name IN ('mcp_tool_call', 'mcp_initialize', 'mcp_tools_list', 'mcp_unknown_tool', 'mcp_missing_capability')) AS historical_mcp SELECT raw.event_id, raw.event_name, raw.source, raw.source_service, raw.occurred_at, raw.received_at, raw.anonymous_id, raw.user_id, raw.organization_id, raw.account_id, raw.session_id, raw.url, raw.referrer, raw.utm_source, raw.utm_medium, raw.utm_campaign, raw.utm_content, raw.utm_term, raw.correlation_id, raw.causation_id, raw.source_event_id, raw.source_global_position, if(historical_mcp, '{}', raw.properties) AS properties, raw.context, raw.identifiers, raw.schema_version, raw.browser_family, raw.os_family, raw.device_class, raw.is_bot, raw.channel, raw.country_code, raw.enrichment_version, raw.governed_traits_valid, if(historical_mcp, CAST('{}', 'JSON'), raw.properties_json) AS properties_json, raw.identity_context_key, raw.context_json, raw.mcp_analytics_valid FROM analytics.events_raw AS raw FINAL WHERE occurred_at >= (SELECT argMax(cutoff, revision) FROM analytics.retention_policy)",
       "engine": "View",
       "engine_full": "",
       "name": "events_canonical",
@@ -2621,7 +2639,7 @@
       "sorting_key": ""
     },
     {
-      "create_table_query": "CREATE TABLE analytics.events_raw (`event_id` String, `event_name` LowCardinality(String), `source` LowCardinality(String), `source_service` String DEFAULT '', `occurred_at` DateTime64(3, 'UTC'), `received_at` DateTime64(3, 'UTC'), `anonymous_id` String DEFAULT '', `user_id` String, `organization_id` String DEFAULT '', `account_id` String, `session_id` String DEFAULT '', `url` String DEFAULT '', `referrer` String DEFAULT '', `utm_source` LowCardinality(String) DEFAULT '', `utm_medium` LowCardinality(String) DEFAULT '', `utm_campaign` LowCardinality(String) DEFAULT '', `utm_content` String DEFAULT '', `utm_term` String DEFAULT '', `correlation_id` String DEFAULT '', `causation_id` String DEFAULT '', `source_event_id` String DEFAULT '', `source_global_position` Nullable(UInt64), `properties` String, `context` String, `identifiers` String DEFAULT '{}', `schema_version` UInt16 DEFAULT 1, `properties_json` JSON MATERIALIZED CAST(properties, 'JSON'), `identity_context_key` String MATERIALIZED concat(toString(length(account_id)), ':', account_id, toString(length(source_service)), ':', source_service, toString(length(session_id)), ':', session_id, toString(length(anonymous_id)), ':', anonymous_id, toString(length(identifiers)), ':', identifiers), `browser_family` LowCardinality(String) DEFAULT 'unknown', `os_family` LowCardinality(String) DEFAULT 'unknown', `device_class` LowCardinality(String) DEFAULT 'unknown', `is_bot` Bool DEFAULT false, `channel` LowCardinality(String) DEFAULT 'unknown', `country_code` LowCardinality(String) DEFAULT '', `enrichment_version` UInt16 DEFAULT 0, `context_json` JSON(max_dynamic_paths = 256) MATERIALIZED CAST(if(isValidJSON(context), context, '{}'), 'JSON(max_dynamic_paths = 256)'), `governed_traits_valid` Bool DEFAULT false) ENGINE = ReplacingMergeTree(received_at) PARTITION BY toYYYYMM(occurred_at) ORDER BY (account_id, event_name, occurred_at, event_id) SETTINGS index_granularity = 8192",
+      "create_table_query": "CREATE TABLE analytics.events_raw (`event_id` String, `event_name` LowCardinality(String), `source` LowCardinality(String), `source_service` String DEFAULT '', `occurred_at` DateTime64(3, 'UTC'), `received_at` DateTime64(3, 'UTC'), `anonymous_id` String DEFAULT '', `user_id` String, `organization_id` String DEFAULT '', `account_id` String, `session_id` String DEFAULT '', `url` String DEFAULT '', `referrer` String DEFAULT '', `utm_source` LowCardinality(String) DEFAULT '', `utm_medium` LowCardinality(String) DEFAULT '', `utm_campaign` LowCardinality(String) DEFAULT '', `utm_content` String DEFAULT '', `utm_term` String DEFAULT '', `correlation_id` String DEFAULT '', `causation_id` String DEFAULT '', `source_event_id` String DEFAULT '', `source_global_position` Nullable(UInt64), `properties` String, `context` String, `identifiers` String DEFAULT '{}', `schema_version` UInt16 DEFAULT 1, `properties_json` JSON MATERIALIZED CAST(properties, 'JSON'), `identity_context_key` String MATERIALIZED concat(toString(length(account_id)), ':', account_id, toString(length(source_service)), ':', source_service, toString(length(session_id)), ':', session_id, toString(length(anonymous_id)), ':', anonymous_id, toString(length(identifiers)), ':', identifiers), `browser_family` LowCardinality(String) DEFAULT 'unknown', `os_family` LowCardinality(String) DEFAULT 'unknown', `device_class` LowCardinality(String) DEFAULT 'unknown', `is_bot` Bool DEFAULT false, `channel` LowCardinality(String) DEFAULT 'unknown', `country_code` LowCardinality(String) DEFAULT '', `enrichment_version` UInt16 DEFAULT 0, `context_json` JSON(max_dynamic_paths = 256) MATERIALIZED CAST(if(isValidJSON(context), context, '{}'), 'JSON(max_dynamic_paths = 256)'), `governed_traits_valid` Bool DEFAULT false, `mcp_analytics_valid` Bool DEFAULT false) ENGINE = ReplacingMergeTree(received_at) PARTITION BY toYYYYMM(occurred_at) ORDER BY (account_id, event_name, occurred_at, event_id) SETTINGS index_granularity = 8192",
       "engine": "ReplacingMergeTree",
       "engine_full": "ReplacingMergeTree(received_at) PARTITION BY toYYYYMM(occurred_at) ORDER BY (account_id, event_name, occurred_at, event_id) SETTINGS index_granularity = 8192",
       "name": "events_raw",

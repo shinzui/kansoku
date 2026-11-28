@@ -276,7 +276,7 @@ def main():
                 assert int(pg(f"SELECT count(*) FROM kansoku.accepted_events WHERE account_id='{account}' AND event_id LIKE 'outage_%'")) == total
                 database_after = int(pg('SELECT pg_database_size(current_database())'))
                 wal_generated = int(float(pg(f"SELECT pg_wal_lsn_diff(pg_current_wal_lsn(),'{wal_before}')")))
-                assert int(pg("SELECT count(*) FROM pgmq.q_outage_events WHERE (message->>'queueVersion')::int=2 AND message->'event'->>'sessionId' != ''")) == total
+                assert int(pg("SELECT count(*) FROM pgmq.q_outage_events WHERE (message->>'queueVersion')::int=3 AND message->'event'->>'sessionId' != ''")) == total
                 assert int(pg("SELECT count(*) FROM pgmq.q_outage_events WHERE message->'enrichment'->>'browserFamily'='chrome' AND message->'enrichment'->>'channel'='email'")) == total
                 assert int(pg("SELECT count(*) FROM pgmq.q_outage_events WHERE (message->>'traitsEligible')::boolean")) == total // 10
                 oldest_age = float(pg("SELECT coalesce(extract(epoch FROM (now() - min(enqueued_at))),0) FROM pgmq.q_outage_events"))

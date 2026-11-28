@@ -80,7 +80,11 @@ instance O.ToSchema AccountId where
 instance O.ToSchema IngestEvent where
   declareNamedSchema _ = O.declareNamedSchema (Proxy @AnalyticsEvent)
 
-instance O.ToSchema AnalyticsEvent
+instance O.ToSchema AnalyticsEvent where
+  declareNamedSchema proxy =
+    fmap
+      (O.schema . O.description ?~ "Event envelope. The five reserved MCP analytics event names require source agent, a server label in sourceService, UUID event and optional session IDs, empty context, and closed properties. See GET /v1/schemas for property constraints.")
+      (O.genericDeclareNamedSchema O.defaultSchemaOptions proxy)
 
 instance O.ToSchema AnonymousId where
   declareNamedSchema =
@@ -253,6 +257,7 @@ contractPropertySchemaOptions =
     { O.fieldLabelModifier = \case
         "propertyType" -> "type"
         "validationPattern" -> "pattern"
+        "allowedValues" -> "enum"
         field -> field
     }
 

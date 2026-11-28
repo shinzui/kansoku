@@ -1,0 +1,37 @@
+[
+  {
+    "eventId": "488db263-b0db-41bd-8395-d8f315b18a40",
+    "eventName": "mcp_tool_call",
+    "schemaVersion": 1,
+    "source": "agent",
+    "sourceService": "docs",
+    "occurredAt": "2026-11-26T12:00:00Z",
+    "receivedAt": "2026-11-26T12:00:00Z",
+    "sessionId": "ecbf02da-2465-4034-bd1a-f5012e12df12",
+    "context": {},
+    "properties": {"toolName": "search", "durationMs": 100, "outcome": "success"}
+  },
+  {
+    "eventId": "d24149a3-41a7-4e31-bd17-8a18ca837be0",
+    "eventName": "mcp_tools_list",
+    "schemaVersion": 1,
+    "source": "agent",
+    "sourceService": "docs",
+    "occurredAt": "2026-11-26T11:59:59Z",
+    "receivedAt": "2026-11-26T11:59:59Z",
+    "sessionId": "ecbf02da-2465-4034-bd1a-f5012e12df12",
+    "context": {},
+    "properties": {"toolCount": 3, "clientName": "ExampleClient"}
+  },
+  {
+    "eventId": "766bfa43-f34f-4574-a55c-13c32798283e",
+    "eventName": "mcp_tool_call",
+    "schemaVersion": 1,
+    "source": "agent",
+    "sourceService": "docs",
+    "occurredAt": "2026-11-26T12:00:01Z",
+    "receivedAt": "2026-11-26T12:00:02Z",
+    "context": {},
+    "properties": {"toolName": "search", "durationMs": 620.5, "outcome": "tool_error", "errorKind": "timeout", "intentTag": "lookup"}
+  }
+]

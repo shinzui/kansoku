@@ -104,6 +104,7 @@
         "type": "object"
       },
       "AnalyticsEvent": {
+        "description": "Event envelope. The five reserved MCP analytics event names require source agent, a server label in sourceService, UUID event and optional session IDs, empty context, and closed properties. See GET /v1/schemas for property constraints.",
         "properties": {
           "accountId": {
             "$ref": "#/components/schemas/AccountId"
@@ -479,7 +480,18 @@
           "description": {
             "type": "string"
           },
+          "enum": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "maxLength": {
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "type": "integer"
+          },
+          "maximum": {
             "maximum": 9223372036854775807,
             "minimum": -9223372036854775808,
             "type": "integer"
@@ -1343,6 +1355,9 @@
       },
       "VersionedEventSchema": {
         "properties": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
           "note": {
             "type": "string"
           },

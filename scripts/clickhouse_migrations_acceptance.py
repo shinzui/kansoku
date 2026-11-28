@@ -262,7 +262,7 @@ def append_and_initialization_cases(root, native, upgrade, pg_migrate, admin):
 
 
 def parity_observation(query):
-    schema = query("SELECT table,name,type,default_kind,default_expression FROM system.columns WHERE database='analytics' ORDER BY table,position")
+    schema = query("SELECT table,name,type,default_kind,default_expression FROM system.columns WHERE database='analytics' AND name!='mcp_analytics_valid' ORDER BY table,position")
     base = dict(source='web', occurred_at='2026-07-01 12:00:00.000', received_at='2026-07-01 12:00:01.000', user_id='parity-user', account_id='migration-parity', session_id='parity-session', url='/migration-parity', properties={'url':'/migration-parity'}, context={})
     page = dict(base, event_id='parity-page', event_name='page_view')
     payment = dict(base, event_id='parity-payment', event_name='payment_completed', properties={'amount':7,'plan':'pro'})
@@ -330,9 +330,9 @@ def verify(root, native, upgrade, pg_migrate, admin, server):
     offline = {key: value for key, value in os.environ.items() if not key.startswith(('PG', 'CLICKHOUSE', 'KANSOKU_'))}
     result = subprocess.run([native, 'plan', '--json'], env=offline, capture_output=True, text=True, check=True)
     plan = json.loads(result.stdout)['result']['components']
-    assert len(plan) == 1 and len(plan[0]['migrations']) == 26
+    assert len(plan) == 1 and len(plan[0]['migrations']) == 27
     assert sum(len(m['steps']) for m in plan[0]['migrations'][:25]) == 257
-    assert len(plan[0]['migrations'][-1]['steps']) == 7
+    assert [len(m['steps']) for m in plan[0]['migrations'][25:]] == [7, 2]
     adoption = subprocess.run([native, 'adopt', 'apply', '--expect-target', 'kansoku/refused', '--expect-absent', '--initialize-ledger', str(uuid.uuid4()), '--actor', 'owned acceptance', '--reason', 'unsupported import check', '--quiescent', '--evidence', 'owned offline proof', '--request', str(root / 'must-not-open.json')], env=offline, capture_output=True, text=True)
     assert adoption.returncode != 0 and 'Legacy import is unsupported' in adoption.stderr
     assert not (root / 'must-not-open.json').exists()
@@ -346,6 +346,8 @@ def verify(root, native, upgrade, pg_migrate, admin, server):
         h.up(first=True)
         assert h.sql("SELECT count() FROM system.tables WHERE database='analytics' AND startsWith(name,'__chm_legacy_assert_')").strip() == '0'
         h.run([native, 'verify', '--require-current', '--json'])
+        from mcp_analytics_acceptance import SCHEMA_QUERY, verify_mcp_columns
+        verify_mcp_columns([json.loads(row) for row in h.sql(SCHEMA_QUERY + ' FORMAT JSONEachRow').splitlines()])
         native_observation = parity_observation(h.sql)
         h.up(predecessor=0, success=False)
         h.up(binary=upgrade, success=False, drain=True, predecessor=0)

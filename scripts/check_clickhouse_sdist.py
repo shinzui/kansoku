@@ -72,11 +72,11 @@ def main():
     document = json.loads(run([binary,'plan','--json'],root,offline))
     assert json.loads(run([binary,'restored-expectations','--json'],root,offline))['result']==expected
     migrations = document['result']['components'][0]['migrations']
-    assert len(migrations) == 26 and sum(len(item['steps']) for item in migrations[:25]) == 257 and len(migrations[-1]['steps']) == 7
+    assert len(migrations) == 27 and sum(len(item['steps']) for item in migrations[:25]) == 257 and [len(m['steps']) for m in migrations[25:]] == [7, 2]
     offline.update(KANSOKU_CH_MIGRATION_CLUSTER='fixture',KANSOKU_CH_MIGRATION_REPLICA_IDS='11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222')
     replicated = json.loads(run([binary,'plan','--json'],root,offline))['result']['components'][0]['migrations']
-    assert len(replicated) == 26 and sum(len(item['steps']) for item in replicated[:25]) == 254 and len(replicated[-1]['steps']) == 7
-    print('source archives: ' + str(len(packages)) + ' extracted packages built the production CLI; 26/264 direct and 26/261 replicated offline plans passed with inputs withheld',flush=True)
+    assert len(replicated) == 27 and sum(len(item['steps']) for item in replicated[:25]) == 254 and [len(m['steps']) for m in replicated[25:]] == [7, 2]
+    print('source archives: ' + str(len(packages)) + ' extracted packages built the production CLI; 27/266 direct and 27/263 replicated offline plans passed with inputs withheld',flush=True)
 
 
 if __name__ == '__main__':

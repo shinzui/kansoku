@@ -21,7 +21,7 @@ import Data.Map.Strict (Map)
 import Data.Text.Encoding qualified as Text
 import Data.Word (Word16, Word64)
 import Kansoku.Event
-import Kansoku.Ingest.QueuedEvent (QueuedEvent (..), legacyQueuedEvent)
+import Kansoku.Ingest.QueuedEvent (QueuedEvent (traitsEligible), legacyQueuedEvent)
 import Kansoku.Prelude
 
 type EventColumns =
@@ -58,7 +58,8 @@ type EventColumns =
      Column "channel" ChString,
      Column "country_code" ChString,
      Column "enrichment_version" UInt16,
-     Column "governed_traits_valid" Bool
+     Column "governed_traits_valid" Bool,
+     Column "mcp_analytics_valid" Bool
    ]
 
 data EventRow = EventRow
@@ -95,7 +96,8 @@ data EventRow = EventRow
     channel :: !ByteString,
     country_code :: !ByteString,
     enrichment_version :: !Word16,
-    governed_traits_valid :: !Bool
+    governed_traits_valid :: !Bool,
+    mcp_analytics_valid :: !Bool
   }
   deriving stock (Generic, Eq, Show)
   deriving anyclass (ClickHaskell EventColumns)
@@ -165,7 +167,8 @@ eventRowFromQueuedEvent queued =
           channel = textBytes (derived ^. #channel),
           country_code = maybe "" textBytes (derived ^. #countryCode),
           enrichment_version = fromIntegral (derived ^. #ruleVersion),
-          governed_traits_valid = queued ^. #traitsEligible && governedTraitEligible event
+          governed_traits_valid = queued ^. #traitsEligible && governedTraitEligible event,
+          mcp_analytics_valid = queued ^. #mcpAnalyticsEligible && mcpAnalyticsEligible event
         }
 
 boundedSchemaVersion :: Maybe Int -> Word16

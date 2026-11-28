@@ -1,5 +1,8 @@
 # Bundle Update Log
 
+## 2026-11-28
+* **Addition**: FRIC-43 records detour tooling friction with mori://shinzui/clickhouse-migrate: ClickHouse migration envelope rejects the SELECT REPLACE transformer
+
 ## 2026-11-14
 
 * **Update**: FRIC-42 accepted: Status set to accepted.

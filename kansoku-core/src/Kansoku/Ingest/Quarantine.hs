@@ -58,6 +58,7 @@ captureRejections cfg metrics transport account received rejected =
             "original_payload_bytes" Aeson..= bytes
           ]
       | (original, originalObject, errors) <- rejected,
+        not (isMcpAnalyticsEvent (original ^. #eventName)),
         isJust (lookupVersions (original ^. #eventName) defaultRegistry),
         any declaredSchemaError errors,
         let (payload, truncated, bytes) = boundedPayload (cfg ^. #quarantineMaxPayloadBytes) originalObject

@@ -7,19 +7,23 @@ module Kansoku.Event.Validation
     validateEvent,
     validateEventWith,
     governedTraitEligible,
+    mcpAnalyticsEligible,
+    mcpAnalyticsEnvelopeValid,
+    mcpAnalyticsIdValid,
   )
 where
 
-import Data.Aeson (Value (..))
+import Data.Aeson (Object, Value (..))
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
-import Data.Char (isAsciiLower, isDigit)
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 import Data.Generics.Labels ()
 import Data.Map.Strict qualified as Map
 import Data.Scientific qualified as Scientific
 import Data.Set qualified as Set
 import Data.Text qualified as Text
 import Data.Time.Format (defaultTimeLocale, formatTime)
+import Data.UUID qualified as UUID
 import Kansoku.Event.Registry
 import Kansoku.Event.Types
 import Kansoku.Prelude
@@ -41,16 +45,22 @@ data ValidationError
   | InvalidPropertyValue EventName Text Text
   | InvalidIdentityBinding Text
   | IncompatibleJsonPaths Text
+  | InvalidMcpEnvelope
+  | InvalidMcpProperties
   deriving stock (Generic, Eq, Show)
 
 -- | Validate against an explicit registry. Unknown event names are allowed; the
 -- registry adds stricter property checks for names it knows.
 validateEventWith :: EventRegistry -> AnalyticsEvent -> Either [ValidationError] AnalyticsEvent
-validateEventWith registry event =
-  case structuralErrors <> identifierErrors <> schemaErrors <> identityErrors of
-    [] -> Right event
-    errs -> Left errs
+validateEventWith registry event
+  | mcp && not (validTypedMcpEnvelope event) = Left [InvalidMcpEnvelope]
+  | otherwise =
+      case structuralErrors <> identifierErrors <> schemaErrors <> identityErrors of
+        [] -> Right event
+        errs -> Left errs
   where
+    mcp = isMcpAnalyticsEvent (event ^. #eventName)
+    schemas = if mcp then defaultRegistry else registry
     structuralErrors =
       [EmptyEventId | unEventId ((event ^. #eventId)) == ""]
         <> [EmptyEventName | unEventName ((event ^. #eventName)) == ""]
@@ -88,15 +98,22 @@ validateEventWith registry event =
            ]
 
     schemaErrors =
-      case lookupVersions ((event ^. #eventName)) registry of
+      case lookupVersions ((event ^. #eventName)) schemas of
         Nothing -> []
         Just _
           | not (maybe True validSchemaVersion (event ^. #schemaVersion)) -> []
           | otherwise ->
               let requested = fromMaybe 1 (event ^. #schemaVersion)
-               in case lookupSchemaVersion ((event ^. #eventName)) requested registry of
-                    Nothing -> [UnknownSchemaVersion ((event ^. #eventName)) requested (knownVersions ((event ^. #eventName)) registry)]
-                    Just schema -> concatMap validateProperty ((schema ^. #properties))
+               in case lookupSchemaVersion ((event ^. #eventName)) requested schemas of
+                    Nothing -> [UnknownSchemaVersion ((event ^. #eventName)) requested (knownVersions ((event ^. #eventName)) schemas)]
+                    Just schema ->
+                      let specs = schema ^. #properties
+                          allowed = Set.fromList [Key.fromText name | PropertySpec {name} <- specs]
+                          properties = event ^. #properties
+                       in concatMap validateProperty specs
+                            <> [InvalidMcpProperties | mcp && (any (`Set.notMember` allowed) (KeyMap.keys properties) || successWithError properties)]
+
+    successWithError properties = KeyMap.lookup "outcome" properties == Just (String "success") && KeyMap.member "errorKind" properties
 
     identityErrors = case unEventName (event ^. #eventName) of
       "alias" ->
@@ -134,6 +151,43 @@ governedTraitEligible event =
    in operation `elem` [("identify", 2), ("identify_once", 1), ("group", 2)] && case validateEvent event of
         Right _ -> True
         Left _ -> False
+
+mcpAnalyticsEligible :: AnalyticsEvent -> Bool
+mcpAnalyticsEligible event =
+  isMcpAnalyticsEvent (event ^. #eventName) && either (const False) (const True) (validateEvent event)
+
+-- | Account and delivery clocks are stamped by ingestion. Known unrelated
+-- optional fields may be null for producers that encode absent values that way.
+mcpAnalyticsEnvelopeValid :: Object -> Bool
+mcpAnalyticsEnvelopeValid = all allowed . KeyMap.toList
+  where
+    allowed (key, value) =
+      Set.member key allowedKeys || (value == Null && Set.member key absentKeys)
+    allowedKeys =
+      Set.fromList ["eventId", "eventName", "schemaVersion", "source", "sourceService", "occurredAt", "receivedAt", "sentAt", "sessionId", "userId", "accountId", "context", "properties"]
+    absentKeys =
+      Set.fromList ["anonymousId", "identifiers", "organizationId", "url", "referrer", "utmSource", "utmMedium", "utmCampaign", "utmContent", "utmTerm", "correlationId", "causationId", "sourceEventId", "sourceGlobalPosition"]
+
+validTypedMcpEnvelope :: AnalyticsEvent -> Bool
+validTypedMcpEnvelope event =
+  event ^. #source == Agent
+    && maybe False isMcpLabel (event ^. #sourceService)
+    && mcpAnalyticsIdValid (unEventId (event ^. #eventId))
+    && maybe True (mcpAnalyticsIdValid . unSessionId) (event ^. #sessionId)
+    && maybe True (not . Text.null . unUserId) (event ^. #userId)
+    && KeyMap.null (event ^. #context)
+    && case toJSON event of
+      Object object -> mcpAnalyticsEnvelopeValid object
+      _ -> False
+
+mcpAnalyticsIdValid :: Text -> Bool
+mcpAnalyticsIdValid = isJust . UUID.fromText
+
+isMcpLabel :: Text -> Bool
+isMcpLabel value =
+  not (Text.null value) && Text.length value <= 128 && Text.all allowed value
+  where
+    allowed c = isAsciiLower c || isAsciiUpper c || isDigit c || c `elem` ("._-" :: String)
 
 validateEvent :: AnalyticsEvent -> Either [ValidationError] AnalyticsEvent
 validateEvent = validateEventWith defaultRegistry
@@ -180,6 +234,10 @@ renderValidationError = \case
       <> "); occurredAt is in the future relative to the server clock"
   InvalidIdentityBinding field ->
     "invalid top-level identity binding for " <> field
+  InvalidMcpEnvelope ->
+    "invalid MCP analytics envelope"
+  InvalidMcpProperties ->
+    "MCP analytics properties must match the closed schema and omit errorKind on success"
   UnsupportedTimestamp field _ ->
     field <> " must be in the supported UTC range [1970-01-01, 2100-01-01)"
   InvalidSchemaVersion version ->
@@ -282,6 +340,10 @@ propertyPatternMatches (Just NonNegativeIntegerPattern) (Number value) =
   let numeric = Scientific.toRealFloat value :: Double
    in not (isInfinite numeric || isNaN numeric) && value >= 0 && Scientific.isInteger value
 propertyPatternMatches (Just SqlNamePattern) (String value) = isSqlSafeName value
+propertyPatternMatches (Just McpLabelPattern) (String value) = isMcpLabel value
+propertyPatternMatches (Just (EnumPattern allowed)) (String value) = value `elem` allowed
+propertyPatternMatches (Just (NonNegativeNumberAtMost limit)) (Number value) = value >= 0 && value <= fromIntegral limit
+propertyPatternMatches (Just (NonNegativeIntegerAtMost limit)) (Number value) = value >= 0 && value <= fromIntegral limit && Scientific.isInteger value
 propertyPatternMatches (Just _) _ = False
 
 -- Keep this predicate aligned with Kansoku.Metrics.Query.Validate.mkSqlName.
@@ -316,6 +378,8 @@ validationReason = \case
   WrongPropertyType {} -> "wrong_property_type"
   InvalidPropertyValue {} -> "invalid_property_value"
   InvalidIdentityBinding {} -> "invalid_identity_binding"
+  InvalidMcpEnvelope -> "invalid_mcp_envelope"
+  InvalidMcpProperties -> "invalid_mcp_properties"
 
 declaredSchemaError :: ValidationError -> Bool
 declaredSchemaError = \case
@@ -325,4 +389,6 @@ declaredSchemaError = \case
   WrongPropertyType {} -> True
   InvalidPropertyValue {} -> True
   InvalidIdentityBinding {} -> True
+  InvalidMcpEnvelope -> True
+  InvalidMcpProperties -> True
   _ -> False

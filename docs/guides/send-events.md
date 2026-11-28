@@ -4,7 +4,7 @@ title: "Send events"
 description: "Send authenticated single, batch or beacon events with governed schemas, identity signals, immutable event IDs and correct retry handling."
 docId: DOC-11
 tags: ["ingestion", "events", "schemas", "identity"]
-timestamp: 2026-11-08T06:55:25Z
+timestamp: 2026-11-28T18:59:54Z
 generated:
   by: process:codex
   at: "2026-11-06T13:54:38Z"
@@ -142,7 +142,8 @@ schema version is in range. Declaring an event in Kansoku is the point at which 
 property types, required fields, and constraints become enforced. Catalog version 2 added
 string `minLength` and numeric `minimum` alongside regular-expression `pattern`. Catalog version 3 also publishes the closed
 `identifierKinds` vocabulary, including `email_hmac`. Catalog version 4 adds numeric
-`multipleOf`; version 5 adds optional string `maxLength` for bounded labels.
+`multipleOf`; version 5 adds optional string `maxLength` for bounded labels. Version 6 adds numeric
+`maximum`, string `enum`, and `additionalProperties: false` for closed property sets.
 
 `alias` v1 requires nonempty `properties.previousId` and `properties.newId` matching top-level
 `anonymousId` and `userId`. It binds an anonymous identifier to a user. `group` v1 requires
@@ -150,6 +151,58 @@ a nonempty top-level `organizationId` and stamps organization context. `page_lea
 requires numeric `properties.durationMs >= 0`; it is a lifecycle event, with the page URL
 at top level. See
 [event schema governance](../event-schema-governance.md) before changing a released schema.
+
+## MCP server observations
+
+Send one event per completed attempt at a registered tool, including retries by the
+MCP client. The server starts timing when dispatch begins and sends the observation
+after it knows the terminal outcome. Carry the same event ID and payload across
+retries of the analytics HTTP request.
+
+| Event | Event-specific properties |
+|---|---|
+| `mcp_tool_call` | Required `toolName`, `durationMs` (0–86,400,000), and `outcome`. Optional `intentTag` and, on failure, `errorKind`. |
+| `mcp_initialize` | Successful initialization. |
+| `mcp_tools_list` | Optional integer `toolCount` (0–65,535) for the returned page. |
+| `mcp_unknown_tool` | Unknown dispatch target. Omit the attempted name. |
+| `mcp_missing_capability` | Required `capabilityTag` from your configured categories, with `other` as a fallback. |
+
+All five names use schema version 1, `source: "agent"`, a `sourceService` that identifies the
+MCP server, a UUID `eventId`, UTC `occurredAt` and `receivedAt`, and an empty `context` object.
+Use `occurredAt` for the observed start, and include `sentAt` if you use clock-skew correction.
+Kansoku stamps the account and receipt time. Attach a producer-issued UUID `sessionId` when
+you can correlate the event to a known session, and an application's governed `userId` when
+available. Leave unrelated envelope fields absent. Known optional fields may be null.
+
+All five events accept optional `clientName`, `clientVersion`, `serverVersion`, `protocolVersion`
+and `model` labels. Labels, including server, tool, intent, and capability labels, use 1–128
+ASCII letters, digits, periods, underscores or hyphens. Use the registered tool name and map
+intents and capability gaps to operator-defined categories. Use `tool_error` for an MCP tool
+result with `isError`, `protocol_error` for a protocol failure, and `cancelled` for cancellation.
+A successful call has `outcome: "success"` and omits `errorKind`. Pending and input-required
+results produce no terminal observation. The catalog lists the accepted failure categories.
+Keep prompts, tool arguments and results, credentials, and free text out of these events.
+
+```bash
+curl --fail-with-body "$KANSOKU_URL/v1/events" \
+  -H "Authorization: Bearer $KANSOKU_WRITE_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "eventId": "488db263-b0db-41bd-8395-d8f315b18a40",
+    "eventName": "mcp_tool_call",
+    "schemaVersion": 1,
+    "source": "agent",
+    "sourceService": "docs",
+    "occurredAt": "2026-11-26T12:00:00Z",
+    "receivedAt": "2026-11-26T12:00:00Z",
+    "sessionId": "ecbf02da-2465-4034-bd1a-f5012e12df12",
+    "context": {},
+    "properties": {"toolName": "search", "durationMs": 100, "outcome": "success"}
+  }'
+```
+
+Use fresh UUIDs and the actual observation time for your own calls. The [shared fixtures](../contracts/fixtures/mcp-observations-v1.json)
+also show discovery and an unlinked failure.
 
 ## Client errors and web vitals
 

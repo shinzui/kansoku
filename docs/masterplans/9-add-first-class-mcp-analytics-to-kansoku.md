@@ -22,6 +22,11 @@ provenance:
       at: 2026-11-27T20:13:19Z
       mode: "update"
       note: "Apply review: owners for acceptance runner, migration lists, partial-day range; ADR split; UI live driver"
+    - model: "gpt-6.2-sol"
+      harness: "codex-cli"
+      at: 2026-11-28T18:52:55Z
+      mode: "implement"
+      note: "Implement MCP analytics in dependency order"
 ---
 
 # Add first-class MCP analytics to Kansoku
@@ -63,7 +68,7 @@ The producer repository pins committed server contracts and currently distribute
 
 | # | Title | Path | Hard deps | Soft deps | Status |
 |---|---|---|---|---|---|
-| EP-77 | Accept and publish the MCP analytics event contract | [77-accept-and-publish-the-mcp-analytics-event-contract.md](../plans/77-accept-and-publish-the-mcp-analytics-event-contract.md) | None | None | Not Started |
+| EP-77 | Accept and publish the MCP analytics event contract | [77-accept-and-publish-the-mcp-analytics-event-contract.md](../plans/77-accept-and-publish-the-mcp-analytics-event-contract.md) | None | None | In Progress |
 | EP-78 | Instrument MCP servers with the Kansoku TypeScript SDK | [78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md](../plans/78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md) | EP-77 | None | Not Started |
 | EP-79 | Serve MCP tool quality and session analytics | [79-serve-mcp-tool-quality-and-session-analytics.md](../plans/79-serve-mcp-tool-quality-and-session-analytics.md) | EP-77 | None | Not Started |
 | EP-80 | Explore MCP analytics in the Kansoku dashboard | [80-explore-mcp-analytics-in-the-kansoku-dashboard.md](../plans/80-explore-mcp-analytics-in-the-kansoku-dashboard.md) | EP-79 to start, EP-78 for milestone 2 | None | Not Started |
@@ -98,7 +103,7 @@ During implementation, EP-77 creates one service ADR in the profile-governed `do
 ## Progress
 
 
-The four plans are drafted. EP-77 is ready to start. No product code or integration gate has been completed.
+EP-77 passed the owned direct ingest and writer roundtrip. Packaged and replicated acceptance remain open. EP-78 and EP-79 depend on the completed child and its committed contract.
 
 
 ## Surprises & Discoveries

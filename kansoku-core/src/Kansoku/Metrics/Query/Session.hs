@@ -2,6 +2,7 @@
 module Kansoku.Metrics.Query.Session (sessionProjection, materializedSessionProjection, attachSessionAttributes) where
 
 import Data.Text qualified as Text
+import Kansoku.Event (EventName (..), mcpAnalyticsEventNames)
 import Kansoku.Metrics.Query.Dimension (SessionAttribute, sessionAttributeColumn, sessionAttributeExpr)
 import Kansoku.Prelude hiding (index)
 
@@ -16,11 +17,15 @@ project body =
   Text.unlines
     [ "SELECT account_id,source_service,session_id,session_start_at AS occurred_at,session_end_at,page_view_count,engagement_count,entry_url,exit_url,session_is_bot AS is_bot,primary_subject,",
       Text.intercalate "," ["attribution." <> Text.pack (show index) <> " AS " <> name | (index, name) <- zip [1 :: Int ..] attributes],
-      ",CAST(if(isValidJSON(attribution.15),attribution.15,'{}') AS JSON(max_dynamic_paths=128)) AS properties_json",
+      ",CAST(if(attribution.1 NOT IN (" <> mcpNames <> ") AND isValidJSON(attribution.15),attribution.15,'{}') AS JSON(max_dynamic_paths=128)) AS properties_json",
       "FROM (",
       body,
       ")"
     ]
+  where
+    -- Session states predate MCP governance and store attribution from raw web
+    -- events. Every MCP-named web event is ineligible under the agent contract.
+    mcpNames = Text.intercalate "," ["'" <> name <> "'" | EventName name <- mcpAnalyticsEventNames]
 
 -- | Canonical reference and identity-aware fallback. The source and subject
 -- fragments belong to the compiler; callers cannot supply arbitrary SQL.

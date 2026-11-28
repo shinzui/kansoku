@@ -23,19 +23,26 @@ data ContractProperty = ContractProperty
     validationPattern :: !(Maybe Text),
     description :: !(Maybe Text),
     minimum :: !(Maybe Int),
+    maximum :: !(Maybe Int),
     minLength :: !(Maybe Int),
     maxLength :: !(Maybe Int),
-    multipleOf :: !(Maybe Int)
+    multipleOf :: !(Maybe Int),
+    allowedValues :: !(Maybe [Text])
   }
   deriving stock (Generic, Eq, Show)
 
 data VersionedEventSchema = VersionedEventSchema
   { version :: !Int,
     note :: !Text,
+    additionalProperties :: !(Maybe Bool),
     properties :: ![ContractProperty]
   }
   deriving stock (Generic, Eq, Show)
-  deriving anyclass (FromJSON, ToJSON)
+
+instance ToJSON VersionedEventSchema where
+  toJSON = genericToJSON defaultOptions {omitNothingFields = True}
+
+instance FromJSON VersionedEventSchema
 
 newtype EventVersions = EventVersions
   { versions :: NonEmpty VersionedEventSchema
@@ -59,6 +66,7 @@ contractPropertyOptions =
       fieldLabelModifier = \case
         "propertyType" -> "type"
         "validationPattern" -> "pattern"
+        "allowedValues" -> "enum"
         field -> field
     }
 
@@ -80,7 +88,7 @@ propertyTypeText = \case
 schemaCatalog :: EventRegistry -> SchemaCatalog
 schemaCatalog (EventRegistry registry) =
   SchemaCatalog
-    { catalogVersion = 5,
+    { catalogVersion = 6,
       service = "kansoku",
       identifierKinds = allowedIdentifierKindNames,
       events =
@@ -91,10 +99,11 @@ schemaCatalog (EventRegistry registry) =
     }
 
 toContractSchema :: EventSchema -> VersionedEventSchema
-toContractSchema EventSchema {version, note, properties} =
+toContractSchema EventSchema {eventName, version, note, properties} =
   VersionedEventSchema
     { version = version,
       note = note,
+      additionalProperties = if isMcpAnalyticsEvent eventName then Just False else Nothing,
       properties = toContractProperty <$> properties
     }
 
@@ -104,10 +113,36 @@ toContractProperty PropertySpec {name, propertyType, required, validationPattern
     { name = name,
       propertyType = propertyTypeText propertyType,
       required = required,
-      validationPattern = case validationPattern of Just SqlNamePattern -> Just (propertyPatternText SqlNamePattern); Just WebVitalMetricPattern -> Just (propertyPatternText WebVitalMetricPattern); _ -> Nothing,
+      validationPattern = case validationPattern of
+        Just rule@SqlNamePattern -> Just (propertyPatternText rule)
+        Just rule@WebVitalMetricPattern -> Just (propertyPatternText rule)
+        Just rule@McpLabelPattern -> Just (propertyPatternText rule)
+        _ -> Nothing,
       description = description,
-      minimum = case validationPattern of Just NonNegativeNumberPattern -> Just 0; Just NonNegativeIntegerPattern -> Just 0; _ -> Nothing,
-      minLength = case validationPattern of Just NonEmptyStringPattern -> Just 1; Just (BoundedStringPattern _) -> Just 1; _ -> Nothing,
-      maxLength = case validationPattern of Just (BoundedStringPattern limit) -> Just limit; _ -> Nothing,
-      multipleOf = case validationPattern of Just NonNegativeIntegerPattern -> Just 1; _ -> Nothing
+      minimum = case validationPattern of
+        Just NonNegativeNumberPattern -> Just 0
+        Just NonNegativeIntegerPattern -> Just 0
+        Just (NonNegativeNumberAtMost _) -> Just 0
+        Just (NonNegativeIntegerAtMost _) -> Just 0
+        _ -> Nothing,
+      maximum = case validationPattern of
+        Just (NonNegativeNumberAtMost limit) -> Just limit
+        Just (NonNegativeIntegerAtMost limit) -> Just limit
+        _ -> Nothing,
+      minLength = case validationPattern of
+        Just NonEmptyStringPattern -> Just 1
+        Just (BoundedStringPattern _) -> Just 1
+        Just McpLabelPattern -> Just 1
+        _ -> Nothing,
+      maxLength = case validationPattern of
+        Just (BoundedStringPattern limit) -> Just limit
+        Just McpLabelPattern -> Just 128
+        _ -> Nothing,
+      multipleOf = case validationPattern of
+        Just NonNegativeIntegerPattern -> Just 1
+        Just (NonNegativeIntegerAtMost _) -> Just 1
+        _ -> Nothing,
+      allowedValues = case validationPattern of
+        Just (EnumPattern values) -> Just values
+        _ -> Nothing
     }

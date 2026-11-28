@@ -15,6 +15,8 @@ module Kansoku.Event.Registry
     latestSchema,
     lookupSchemaVersion,
     lookupVersions,
+    isMcpAnalyticsEvent,
+    mcpAnalyticsEventNames,
     propertyPatternText,
     registerSchema,
   )
@@ -33,7 +35,17 @@ data PropertyType = PTString | PTNumber | PTBool | PTObject | PTArray | PTAny
   deriving stock (Generic, Eq, Show)
 
 -- | A syntactic constraint applied after a property's JSON type is validated.
-data PropertyPattern = SqlNamePattern | NonEmptyStringPattern | NonNegativeNumberPattern | NonNegativeIntegerPattern | BoundedStringPattern Int | WebVitalMetricPattern
+data PropertyPattern
+  = SqlNamePattern
+  | NonEmptyStringPattern
+  | NonNegativeNumberPattern
+  | NonNegativeIntegerPattern
+  | BoundedStringPattern Int
+  | WebVitalMetricPattern
+  | McpLabelPattern
+  | EnumPattern [Text]
+  | NonNegativeNumberAtMost Int
+  | NonNegativeIntegerAtMost Int
   deriving stock (Generic, Eq, Show)
 
 propertyPatternText :: PropertyPattern -> Text
@@ -44,6 +56,10 @@ propertyPatternText = \case
   WebVitalMetricPattern -> "^(LCP|INP|CLS|FCP|TTFB)$"
   NonNegativeNumberPattern -> "number >= 0"
   NonNegativeIntegerPattern -> "finite integer >= 0"
+  McpLabelPattern -> "^[A-Za-z0-9._-]{1,128}$"
+  EnumPattern values -> "one of " <> Text.intercalate ", " values
+  NonNegativeNumberAtMost limit -> "number between 0 and " <> Text.pack (show limit)
+  NonNegativeIntegerAtMost limit -> "integer between 0 and " <> Text.pack (show limit)
 
 data PropertySpec = PropertySpec
   { name :: !Text,
@@ -106,7 +122,7 @@ defaultRegistry :: EventRegistry
 defaultRegistry =
   foldr
     registerSchema
-    emptyRegistry
+    (foldr registerSchema emptyRegistry mcpSchemas)
     [ EventSchema
         (EventName "alias")
         1
@@ -187,6 +203,50 @@ defaultRegistry =
           sqlNameProperty "variant" "Variant shown to the user."
         ]
     ]
+
+isMcpAnalyticsEvent :: EventName -> Bool
+isMcpAnalyticsEvent name = name `elem` mcpAnalyticsEventNames
+
+mcpAnalyticsEventNames :: [EventName]
+mcpAnalyticsEventNames = [eventName | EventSchema {eventName} <- mcpSchemas]
+
+mcpSchemas :: [EventSchema]
+mcpSchemas =
+  [ mcp
+      "mcp_tool_call"
+      "One completed attempt at a registered tool."
+      [ label "toolName" True "Tool name from the server registration.",
+        constrained "durationMs" PTNumber True (NonNegativeNumberAtMost 86400000) "Elapsed milliseconds.",
+        enumProperty "outcome" True ["success", "tool_error", "protocol_error", "cancelled"] "Terminal dispatch outcome.",
+        enumProperty "errorKind" False ["validation", "permission", "timeout", "rate_limited", "cancelled", "internal", "other"] "Failure category. Omit on success.",
+        label "intentTag" False "Producer-defined intent category."
+      ],
+    mcp "mcp_initialize" "Observed successful initialization." [],
+    mcp
+      "mcp_tools_list"
+      "One observed discovery response page."
+      [constrained "toolCount" PTNumber False (NonNegativeIntegerAtMost 65535) "Number of tools on this page."],
+    mcp "mcp_unknown_tool" "An attempt that matched no registered tool." [],
+    mcp
+      "mcp_missing_capability"
+      "An explicit report of a missing capability."
+      [label "capabilityTag" True "Producer-defined category, with other as a fallback."]
+  ]
+  where
+    mcp name note properties = EventSchema (EventName name) 1 note (common <> properties)
+    common =
+      [ label name False description
+      | (name, description) <-
+          [ ("clientName", "Client application label."),
+            ("clientVersion", "Client version label."),
+            ("serverVersion", "Server version label."),
+            ("protocolVersion", "MCP protocol revision."),
+            ("model", "Model label supplied by the application.")
+          ]
+      ]
+    label name required = constrained name PTString required McpLabelPattern
+    enumProperty name required options = constrained name PTString required (EnumPattern options)
+    constrained name kind required rule description = PropertySpec name kind required (Just rule) (Just description)
 
 -- | One catalog owns ingest schemas, storage eligibility and user: dimensions.
 -- Changing any trait type requires an explicit storage/schema migration.

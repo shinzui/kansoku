@@ -61,7 +61,7 @@ def verify_site_health(base, write_key, token, other_token):
 
     # Check the served publication as well as the generated-artifact golden test.
     catalog = api('/v1/schemas')
-    assert catalog['catalogVersion'] == 5
+    assert catalog['catalogVersion'] == 6
     errors = catalog['events']['client_error']['versions']
     assert [schema['version'] for schema in errors] == [1]
     properties = {p['name']: p for p in errors[0]['properties']}

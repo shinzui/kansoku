@@ -12,8 +12,9 @@ import Data.Generics.Labels ()
 import Data.List (isInfixOf)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as Text
-import Kansoku.ClickHouse.EventRow (eventRowFromEvent)
+import Kansoku.ClickHouse.EventRow (eventRowFromEvent, eventRowFromQueuedEvent)
 import Kansoku.Event
+import Kansoku.Ingest.QueuedEvent (QueuedEvent, legacyQueuedEvent)
 import Kansoku.Metrics.Query.Validate (mkSqlName)
 import Kansoku.Prelude
 import System.Directory (doesFileExist)
@@ -85,6 +86,51 @@ spec = describe "Kansoku.Event" $ do
       validateEvent (page (Aeson.Number 0)) `shouldBe` Right (page (Aeson.Number 0))
       validateEvent (page (Aeson.Number (-1))) `shouldSatisfy` isLeft
       validateEvent (page (Aeson.String "100")) `shouldSatisfy` isLeft
+
+  describe "MCP analytics" $ do
+    let timestamp = read "2026-11-26 12:00:00 UTC"
+        observation name props =
+          baseEvent (EventId "488db263-b0db-41bd-8395-d8f315b18a40") (EventName name) Agent timestamp timestamp
+            & #sourceService
+            ?~ "Docs-v1"
+            & #properties
+            .~ KeyMap.fromList props
+        call = observation "mcp_tool_call" [("toolName", "Search.docs"), ("durationMs", Aeson.Number 0.25), ("outcome", "success")]
+        toolCount value = observation "mcp_tools_list" [("toolCount", Aeson.Number value)]
+    it "accepts bounded fractional durations and integer discovery counts" $ do
+      validateEvent call `shouldBe` Right call
+      forM_ [0, 65535] $ \count -> validateEvent (toolCount count) `shouldBe` Right (toolCount count)
+      forM_ [-1, 0.5, 65536] $ \count -> validateEvent (toolCount count) `shouldSatisfy` isLeft
+    it "rejects nonterminal outcomes, attempted names, invalid labels and success with errorKind" $ do
+      forM_
+        [ call & #properties %~ KeyMap.insert "outcome" "input_required",
+          call & #properties %~ KeyMap.insert "errorKind" "timeout",
+          call & #sourceService ?~ "non ASCII",
+          call & #sessionId ?~ SessionId "transport-session",
+          observation "mcp_unknown_tool" [("toolName", "attempted")],
+          observation "mcp_missing_capability" []
+        ]
+        $ \invalid ->
+          validateEvent invalid `shouldSatisfy` isLeft
+    it "treats old wrappers as ineligible and checks a marked fact again at write time" $ do
+      let legacy = legacyQueuedEvent call
+          old =
+            Aeson.object
+              [ "queueVersion" Aeson..= (2 :: Int),
+                "event" Aeson..= call,
+                "enrichment" Aeson..= (legacy ^. #enrichment),
+                "traitsEligible" Aeson..= True,
+                "mcpAnalyticsEligible" Aeson..= True
+              ]
+          marked = legacy & #mcpAnalyticsEligible .~ True
+      case Aeson.fromJSON old of
+        Aeson.Error err -> expectationFailure err
+        Aeson.Success (decoded :: QueuedEvent) -> do
+          decoded ^. #mcpAnalyticsEligible `shouldBe` False
+          decoded ^. #traitsEligible `shouldBe` True
+      eventRowFromQueuedEvent marked ^. #mcp_analytics_valid `shouldBe` True
+      eventRowFromQueuedEvent (marked & #event . #source .~ Service) ^. #mcp_analytics_valid `shouldBe` False
+      eventRowFromEvent call ^. #mcp_analytics_valid `shouldBe` False
 
   describe "client error and web vital contracts" $ do
     let make name props = expectedSample & #eventName .~ EventName name & #properties .~ KeyMap.fromList props

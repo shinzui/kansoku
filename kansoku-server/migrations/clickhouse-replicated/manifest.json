@@ -1202,6 +1202,20 @@
           "file": "steps/0026_diagnostic_session_engagement/cleanup-check.sql"
         }
       ]
+    },
+    {
+      "name": "0027_mcp_analytics",
+      "description": "Persist governed MCP analytics eligibility and suppress historical MCP properties",
+      "steps": [
+        {
+          "name": "add-eligibility",
+          "file": "steps/0027_mcp_analytics/add-eligibility.sql"
+        },
+        {
+          "name": "update-canonical",
+          "file": "steps/0027_mcp_analytics/update-canonical.sql"
+        }
+      ]
     }
   ]
 }

@@ -27,7 +27,7 @@ def main():
         fixture.write_text(json.dumps(inspect(args.capture_reference),indent=2)+'\n')
     canonical = lambda value: json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False)
     current = inspect(args.binary)
-    assert len(current['result']['components'][0]['migrations']) == 26
+    assert len(current['result']['components'][0]['migrations']) == 27
     current['result']['components'][0]['migrations'] = current['result']['components'][0]['migrations'][:25]
     current['result']['schedule'] = current['result']['schedule'][:25]
     assert canonical(current) == canonical(json.loads(fixture.read_text())), 'Direct prefix changed from 2008b67'
@@ -38,12 +38,12 @@ def main():
     components = doc['result']['components']
     assert len(components) == 1 and components[0]['name'] == 'kansoku_replicated'
     migrations = components[0]['migrations']
-    assert len(migrations) == 26 and sum(len(m['steps']) for m in migrations[:25]) == 254 and len(migrations[-1]['steps']) == 7
+    assert len(migrations) == 27 and sum(len(m['steps']) for m in migrations[:25]) == 254 and [len(m['steps']) for m in migrations[25:]] == [7, 2]
     assert 'sha256-v2' in doc['result']['checksumFormats']
     for migration in migrations:
         assert len(migration['checksums']['sha256-v2']) == 64
         assert all(len(step['checksums']['sha256-v2']) == 64 for step in migration['steps'])
-    print('offline plans: immutable direct 25/257 and replicated 25/254 prefixes plus 0026 (7 steps)')
+    print('offline plans: immutable direct 25/257 and replicated 25/254 prefixes plus 0026 (7 steps) and 0027 (2 steps)')
 
 
 if __name__ == '__main__':

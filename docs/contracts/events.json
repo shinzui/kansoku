@@ -1,5 +1,5 @@
 {
-  "catalogVersion": 5,
+  "catalogVersion": 6,
   "events": {
     "alias": {
       "versions": [
@@ -233,6 +233,357 @@
               "name": "company_size",
               "required": false,
               "type": "number"
+            }
+          ],
+          "version": 1
+        }
+      ]
+    },
+    "mcp_initialize": {
+      "versions": [
+        {
+          "additionalProperties": false,
+          "note": "Observed successful initialization.",
+          "properties": [
+            {
+              "description": "Client application label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientName",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Client version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Server version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "serverVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "MCP protocol revision.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "protocolVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Model label supplied by the application.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "model",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "version": 1
+        }
+      ]
+    },
+    "mcp_missing_capability": {
+      "versions": [
+        {
+          "additionalProperties": false,
+          "note": "An explicit report of a missing capability.",
+          "properties": [
+            {
+              "description": "Client application label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientName",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Client version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Server version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "serverVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "MCP protocol revision.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "protocolVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Model label supplied by the application.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "model",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Producer-defined category, with other as a fallback.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "capabilityTag",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": true,
+              "type": "string"
+            }
+          ],
+          "version": 1
+        }
+      ]
+    },
+    "mcp_tool_call": {
+      "versions": [
+        {
+          "additionalProperties": false,
+          "note": "One completed attempt at a registered tool.",
+          "properties": [
+            {
+              "description": "Client application label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientName",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Client version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Server version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "serverVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "MCP protocol revision.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "protocolVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Model label supplied by the application.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "model",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Tool name from the server registration.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "toolName",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": "Elapsed milliseconds.",
+              "maximum": 86400000,
+              "minimum": 0,
+              "name": "durationMs",
+              "required": true,
+              "type": "number"
+            },
+            {
+              "description": "Terminal dispatch outcome.",
+              "enum": [
+                "success",
+                "tool_error",
+                "protocol_error",
+                "cancelled"
+              ],
+              "name": "outcome",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": "Failure category. Omit on success.",
+              "enum": [
+                "validation",
+                "permission",
+                "timeout",
+                "rate_limited",
+                "cancelled",
+                "internal",
+                "other"
+              ],
+              "name": "errorKind",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Producer-defined intent category.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "intentTag",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "version": 1
+        }
+      ]
+    },
+    "mcp_tools_list": {
+      "versions": [
+        {
+          "additionalProperties": false,
+          "note": "One observed discovery response page.",
+          "properties": [
+            {
+              "description": "Client application label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientName",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Client version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Server version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "serverVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "MCP protocol revision.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "protocolVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Model label supplied by the application.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "model",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Number of tools on this page.",
+              "maximum": 65535,
+              "minimum": 0,
+              "multipleOf": 1,
+              "name": "toolCount",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "version": 1
+        }
+      ]
+    },
+    "mcp_unknown_tool": {
+      "versions": [
+        {
+          "additionalProperties": false,
+          "note": "An attempt that matched no registered tool.",
+          "properties": [
+            {
+              "description": "Client application label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientName",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Client version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "clientVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Server version label.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "serverVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "MCP protocol revision.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "protocolVersion",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Model label supplied by the application.",
+              "maxLength": 128,
+              "minLength": 1,
+              "name": "model",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
+              "required": false,
+              "type": "string"
             }
           ],
           "version": 1

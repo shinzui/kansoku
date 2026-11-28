@@ -11,7 +11,10 @@ CURRENT_POSTGRES_SUFFIX = [
     'kansoku/0015-maintenance-recovery-sets',
     'kansoku/0016-clickhouse-server-rebindings',
     'kansoku/0017-clickhouse-repair-observations',
+    'kansoku/0018-queue-v3-disposition',
 ]
+
+CURRENT_NATIVE_SUFFIX = [('0026_diagnostic_session_engagement', 7), ('0027_mcp_analytics', 2)]
 
 SELECTORS = {
     'KANSOKU_CH_MIGRATION_CLUSTER': 'fixture',
@@ -38,11 +41,10 @@ def validate_plan(name, raw):
         if len(components) != 1 or components[0]['name'] != expected:
             raise ValueError('Wrong native history: ' + name)
         migrations = components[0]['migrations']
-        # Previously published 25-migration artifacts remain independently valid.
-        # New artifacts must carry the complete named, seven-step suffix.
-        if (len(migrations) not in (25,26) or
+        suffix = [(migration.get('name'), len(migration['steps'])) for migration in migrations[25:]]
+        if (len(migrations) < 25 or
                 sum(len(m['steps']) for m in migrations[:25]) != (254 if replicated else 257) or
-                (len(migrations)==26 and (migrations[-1].get('name')!='0026_diagnostic_session_engagement' or len(migrations[-1]['steps'])!=7))):
+                suffix != CURRENT_NATIVE_SUFFIX[:len(suffix)]):
             raise ValueError('Unexpected native migration/step count')
         if replicated and 'sha256-v2' not in doc['result']['checksumFormats']:
             raise ValueError('Missing v2 checksums')
@@ -56,6 +58,6 @@ def validate_plan(name, raw):
         if not any(names[index:index+2] == required for index in range(len(names))):
             raise ValueError('Missing replicated coordinator migrations')
         suffix = names[names.index(required[-1])+1:]
-        if suffix not in ([], ['kansoku/0010-saved-analyses'], CURRENT_POSTGRES_SUFFIX):
+        if suffix not in ([], CURRENT_POSTGRES_SUFFIX[:1], CURRENT_POSTGRES_SUFFIX[:-1], CURRENT_POSTGRES_SUFFIX):
             raise ValueError('Unexpected PostgreSQL migration suffix')
     return doc

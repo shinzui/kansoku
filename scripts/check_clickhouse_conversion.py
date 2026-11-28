@@ -9,10 +9,14 @@ from pathlib import Path
 def suffix(root, manifest):
     """Append-only authored suffixes are separate from the frozen conversion."""
     additions = manifest['migrations'][25:]
-    assert [m['name'] for m in additions] == ['0026_diagnostic_session_engagement']
+    steps = {
+        '0026_diagnostic_session_engagement': ['drop-view', 'create-view', 'clear-sessions', 'rebuild-sessions', 'prepare-check', 'verify-sessions', 'cleanup-check'],
+        '0027_mcp_analytics': ['add-eligibility', 'update-canonical'],
+    }
+    assert [m['name'] for m in additions] == list(steps)
     referenced = set()
     for migration in additions:
-        assert [s['name'] for s in migration['steps']] == ['drop-view', 'create-view', 'clear-sessions', 'rebuild-sessions', 'prepare-check', 'verify-sessions', 'cleanup-check']
+        assert [s['name'] for s in migration['steps']] == steps[migration['name']]
         for step in migration['steps']:
             assert step['file'] == f"steps/{migration['name']}/{step['name']}.sql"
             path = root / step['file']

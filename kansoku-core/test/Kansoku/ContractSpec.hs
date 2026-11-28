@@ -58,7 +58,7 @@ spec = describe "Kansoku event schema contract" $ do
         schema name = case Map.lookup name events of
           Just (EventVersions (value :| [])) -> pure value
           _ -> expectationFailure "expected exactly version 1" >> fail "missing schema"
-    catalogVersion `shouldBe` 5
+    catalogVersion `shouldBe` 6
     VersionedEventSchema {version, note, properties} <- schema "client_error"
     version `shouldBe` 1
     note `shouldSatisfy` Text.isInfixOf "do not send stack traces or personal data"
@@ -83,6 +83,28 @@ spec = describe "Kansoku event schema contract" $ do
   it "round-trips the SDK-facing catalog JSON" $ do
     let catalog = schemaCatalog defaultRegistry
     Aeson.decode (Aeson.encode catalog) `shouldBe` Just catalog
+
+  it "decodes a v5 event version without a closed property set" $ do
+    let payload = "{\"version\":1,\"note\":\"v5\",\"properties\":[{\"name\":\"url\",\"type\":\"string\",\"required\":true}]}"
+    case Aeson.eitherDecode payload of
+      Left err -> expectationFailure err
+      Right version@VersionedEventSchema {additionalProperties} -> do
+        additionalProperties `shouldBe` Nothing
+        Just (Aeson.toJSON version) `shouldBe` Aeson.decode payload
+
+  it "publishes the closed MCP vocabulary and bounds" $ do
+    let SchemaCatalog {events} = schemaCatalog defaultRegistry
+        mcpSchema name = case Map.lookup name events of
+          Just (EventVersions (value :| [])) -> pure value
+          _ -> expectationFailure "expected MCP schema version 1" >> fail "missing schema"
+    forM_ mcpAnalyticsEventNames $ \(EventName name) -> do
+      VersionedEventSchema {additionalProperties} <- mcpSchema name
+      additionalProperties `shouldBe` Just False
+    VersionedEventSchema {properties} <- mcpSchema "mcp_tool_call"
+    [(minimum, maximum) | ContractProperty {name = "durationMs", minimum, maximum} <- properties]
+      `shouldBe` [(Just 0, Just 86400000)]
+    [allowedValues | ContractProperty {name = "outcome", allowedValues} <- properties]
+      `shouldBe` [Just ["success", "tool_error", "protocol_error", "cancelled"]]
 
 contractArtifactPath :: IO FilePath
 contractArtifactPath =
