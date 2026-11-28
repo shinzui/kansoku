@@ -64,6 +64,7 @@ class RoundRobin:
 
 @contextmanager
 def fixture(direct=False, cluster_name="fixture"):
+    from recovery_set_fixture import backup_disk
     parent = Path('.dev/acceptance').resolve()
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix='apple-clickhouse-', dir=parent))
@@ -131,6 +132,7 @@ def fixture(direct=False, cluster_name="fixture"):
         cluster = '<remote_servers><'+cluster_name+'><shard>'+''.join(f'<replica><host>{r["ip"]}</host><port>9000</port><user>default</user><password>test-password</password></replica>' for r in replicas)+'</shard></'+cluster_name+'></remote_servers>'
         for i, server in enumerate(replicas):
             extra = '' if direct else cluster+f'<zookeeper><node><host>{keeper["ip"]}</host><port>9181</port></node></zookeeper><macros><cluster>{cluster_name}</cluster><shard>1</shard><replica>r{i+1}</replica></macros><interserver_http_port>9009</interserver_http_port><interserver_http_host>{server["ip"]}</interserver_http_host><distributed_ddl><path>/clickhouse/task_queue/ddl</path></distributed_ddl>'
+            extra += backup_disk('/fixture/backups')
             (server['path'] / 'users.xml').write_text('''<clickhouse><profiles><default><max_threads>2</max_threads><async_insert>1</async_insert><wait_for_async_insert>0</wait_for_async_insert><async_insert_busy_timeout_ms>10000</async_insert_busy_timeout_ms><mutations_sync>0</mutations_sync><alter_sync>0</alter_sync><fsync_metadata>0</fsync_metadata><max_result_rows>1</max_result_rows><result_overflow_mode>break</result_overflow_mode><max_block_size>1</max_block_size></default></profiles><users><default><password>test-password</password><networks><ip>::/0</ip></networks><profile>default</profile><quota>default</quota><access_management>1</access_management></default></users><quotas><default/></quotas></clickhouse>''')
             (server['path'] / 'config.xml').write_text(f'''<clickhouse><timezone>UTC</timezone><logger><level>warning</level><log>/fixture/server.log</log><errorlog>/fixture/error.log</errorlog></logger><path>/fixture/data/</path><tmp_path>/fixture/tmp/</tmp_path><access_control_path>/fixture/access/</access_control_path><users_config>/fixture/users.xml</users_config><listen_host>0.0.0.0</listen_host><http_port>8123</http_port><tcp_port>9000</tcp_port><max_connections>128</max_connections><max_thread_pool_size>1024</max_thread_pool_size><background_schedule_pool_size>64</background_schedule_pool_size><background_buffer_flush_schedule_pool_size>2</background_buffer_flush_schedule_pool_size><background_message_broker_schedule_pool_size>2</background_message_broker_schedule_pool_size><background_distributed_schedule_pool_size>2</background_distributed_schedule_pool_size><background_pool_size>16</background_pool_size><background_move_pool_size>2</background_move_pool_size><background_fetches_pool_size>2</background_fetches_pool_size><background_common_pool_size>2</background_common_pool_size><mark_cache_size>0</mark_cache_size><uncompressed_cache_size>0</uncompressed_cache_size>{extra}</clickhouse>''')
             start(server)
@@ -150,6 +152,7 @@ def fixture(direct=False, cluster_name="fixture"):
         proxy = RoundRobin([r['http'] for r in replicas])
         observations = [request(i,'SELECT toString(serverUUID()) AS id') for i in range(len(replicas))]
         data = dict(root=str(root), endpoint=proxy.endpoint, replicas=([query(0,'SELECT toString(serverUUID()) AS id'),None] if direct else observations), nativePorts=[r['native'] for r in replicas],cluster=cluster_name, engine='apple', containers=[dict(id=r['name'],image=IMAGE,imageReference=IMAGE,nativePort=r['native'],httpPort=r['http'],network=network) for r in replicas])
+        data['backupRoot'] = str(replicas[0]['path']/'backups')
         (root / 'fixture.private.json').write_text(json.dumps(data,indent=2))
         class Lifecycle:
             def __call__(self, index):

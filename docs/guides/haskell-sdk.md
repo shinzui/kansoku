@@ -91,6 +91,8 @@ Use `track` with a `baseEvent` of source `Agent`. Generate the observation ID on
 reuse the event for delivery retries. Use the dispatch start time for `startedAt`.
 
 ```haskell
+{-# LANGUAGE OverloadedStrings #-}
+
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Time (UTCTime)

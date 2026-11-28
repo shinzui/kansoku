@@ -9,6 +9,7 @@ import uuid
 from isolated_postgres import isolated_postgres
 from clickhouse_migrations_acceptance import FaultProxy, parity_observation
 from mcp_analytics_acceptance import SCHEMA_QUERY, verify_mcp_columns
+from recovery_set_fixture import prepare_entry, settle_background
 
 
 def rpc(op, **values):
@@ -110,12 +111,15 @@ def main():
             assert refused['status'] != 200, 'Fixed app restriction is mutable'
     with isolated_postgres(root / 'postgres') as env:
         sequence = 0
-        def run(command, success=True, selected=None):
+        def execute(command, success=True, selected=None):
             nonlocal sequence
             sequence += 1
             result = subprocess.run(command, env=selected or env, capture_output=True, text=True, timeout=480)
             (root / f'command-{sequence}.private').write_text(result.stdout + result.stderr)
             assert (result.returncode == 0) == success, f'{case}: command {sequence} failed; evidence {root}'
+            return result
+        def run(command, success=True, selected=None):
+            result = execute(command, success, selected)
             return json.loads(result.stdout) if result.stdout.strip().startswith('{') else result.stdout
         def pg(sql):
             return subprocess.check_output(['psql','-XAt','-v','ON_ERROR_STOP=1','-c',sql],env=env,text=True,timeout=10).strip()
@@ -131,6 +135,9 @@ def main():
                    KANSOKU_CH_MIGRATION_REPLICA_IDS=','.join(ids),
                    KANSOKU_CH_MIGRATION_LEDGER_ID=str(uuid.uuid4()),
                    KANSOKU_CLICKHOUSE_USER='app',KANSOKU_CLICKHOUSE_PASSWORD='test-password')
+        backup_root = Path(fixture['backupRoot']).resolve()
+        assert backup_root.is_relative_to(Path(fixture['root']).resolve())
+        env['KANSOKU_OWNED_CLICKHOUSE_BACKUP_ROOT'] = str(backup_root)
         if direct:
             env.pop('KANSOKU_CH_MIGRATION_CLUSTER')
             env.pop('KANSOKU_CH_MIGRATION_REPLICA_IDS')
@@ -151,12 +158,41 @@ def main():
                 env['KANSOKU_CH_MIGRATION_SESSION'] = report['result']['id']
             def counter():
                 return invoke(['maintenance','status','--json'])['result']['entry']
+            def replica(index, sql):
+                return rpc('query',sql=sql) if direct else rows(rpc('replica',index=index,sql=sql))
+            def text_query(index, sql):
+                return '\n'.join('\t'.join(str(item) for item in row.values()) for row in replica(index, sql))
+            class RecoveryFixture:
+                def __init__(self, path):
+                    self.root = path
+                def run(self, command):
+                    return execute(command)
+                def sql(self, query):
+                    return text_query(0, query)
+            def settle_owned_snapshot():
+                for index in ([0] if direct else [0, 1]):
+                    if not direct:
+                        for database in ('analytics', 'kansoku_migration_ledger'):
+                            replica(index, 'SYSTEM SYNC DATABASE REPLICA ' + database)
+                            tables = replica(index, f"SELECT name FROM system.tables WHERE database='{database}' AND startsWith(engine,'Replicated')")
+                            for table in tables:
+                                name = table['name'].replace('`', '``')
+                                replica(index, f'SYSTEM SYNC REPLICA {database}.`{name}` STRICT')
+                    settle_background(lambda sql: text_query(index, sql))
             def entry(args, success=True, executable=None):
                 from drain_evidence_fixture import write_evidence
                 n = counter()
                 evidence_path = root / ('entry-drain-' + uuid.uuid4().hex + '.private')
-                selected = write_evidence(evidence_path, env, dict(kind='migration-session', id=env['KANSOKU_CH_MIGRATION_SESSION'], predecessor=n), 'Owned synchronous clients completed; no submitter processes or schedules remain; fixture controller retains exclusive producer ownership.', servers=[env['KANSOKU_CH_MIGRATION_SERVER_ID']] if direct else ids, owned_fixture=fixture)
-                return invoke(['--predecessor',str(n),'--drain-evidence',str(evidence_path),*args,'--json','--expect-target',env['KANSOKU_CH_MIGRATION_TARGET'],'--actor','owned proof','--reason','owned synchronous clients completed','--quiescent','--evidence',str(root)],success,selected=selected,executable=executable)
+                def produce_drain():
+                    selected = write_evidence(evidence_path, env, dict(kind='migration-session', id=env['KANSOKU_CH_MIGRATION_SESSION'], predecessor=n), 'Owned synchronous clients completed; no submitter processes or schedules remain; fixture controller retains exclusive producer ownership.', servers=[env['KANSOKU_CH_MIGRATION_SERVER_ID']] if direct else ids, owned_fixture=fixture)
+                    return evidence_path, selected
+                if case in ('direct', 'full', 'nonquorum'):
+                    selected, recovery = prepare_entry(RecoveryFixture(root), executable or binary, args, n, produce_drain, True, settle=settle_owned_snapshot)
+                else:
+                    _, selected = produce_drain()
+                    recovery = None
+                backup = ['--recovery-set', str(recovery)] if recovery else []
+                return invoke(['--predecessor',str(n),'--drain-evidence',str(evidence_path),*backup,*args,'--json','--expect-target',env['KANSOKU_CH_MIGRATION_TARGET'],'--actor','owned proof','--reason','owned synchronous clients completed','--quiescent','--evidence',str(root)],success,selected=selected,executable=executable)
             begin()
             # Reordered inventory matches; changed identity refuses before native SQL.
             reordered = dict(env,KANSOKU_CH_MIGRATION_REPLICA_IDS=','.join(reversed(ids)))
@@ -176,8 +212,6 @@ def main():
             if case == 'stopped':
                 rpc('stop',index=1)
             success = case in ('tiny','direct','full','fresh','hyphen')
-            def replica(index, sql):
-                return rpc('query',sql=sql) if direct else rows(rpc('replica',index=index,sql=sql))
             if case in ('direct','full','nonquorum'):
                 from diagnostic_session_upgrade import seed, observation, expected, insert_after, repair_args
                 entry(['--proof-historical-prefix','up','--initialize-ledger',env['KANSOKU_CH_MIGRATION_LEDGER_ID']],executable=proof)
@@ -222,6 +256,7 @@ def main():
                     entry(repair_args(state,'accept-step',True))
                     state=invoke(['status','--guarded','--json'])
                     entry(repair_args(state,'resume'))
+                    entry(['up'])
                 else:
                     entry(['up'])
                 sync()
@@ -256,8 +291,6 @@ def main():
             (root / 'status.json').write_text(json.dumps(status,indent=2))
             selected=status['selectedTarget']
             assert selected==({'topology':'direct','serverId':ids[0]} if direct else {'topology':'replicated','cluster':fixture.get('cluster','fixture'),'replicaIds':sorted(ids)})
-            def replica(index, sql):
-                return rpc('query',sql=sql) if direct else rows(rpc('replica',index=index,sql=sql))
             def events():
                 return [replica(i,'SELECT * FROM kansoku_migration_ledger.events ORDER BY sequence') for i in ([0] if direct else [0,1])]
             # Re-initialization with matching ledger exercises interrupted recovery.

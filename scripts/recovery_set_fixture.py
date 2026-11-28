@@ -1,4 +1,4 @@
-"""Actual backup producer for an owned direct migration fixture."""
+"""Actual backup producer for owned migration fixtures."""
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -7,7 +7,21 @@ import time
 import uuid
 
 
-def prepare_entry(h, executable, arguments, predecessor, produce_drain, qualified):
+def backup_disk(path):
+    return f'<storage_configuration><disks><kansoku_backups><type>local</type><path>{path}/</path></kansoku_backups></disks></storage_configuration><backups><allowed_disk>kansoku_backups</allowed_disk><allowed_path>{path}/</allowed_path></backups>'
+
+
+def settle_background(sql):
+    names = sql("SELECT name FROM system.tables WHERE database='analytics' AND position(engine,'MergeTree')>0 ORDER BY name").strip().splitlines()
+    for name in names:
+        sql('SYSTEM STOP TTL MERGES analytics.`'+name.replace('`','``')+'`')
+    deadline = time.monotonic() + 60
+    while sql("SELECT (SELECT count() FROM system.mutations WHERE database='analytics' AND NOT is_done)+(SELECT count() FROM system.merges WHERE database='analytics')").strip() != '0':
+        assert time.monotonic() < deadline, 'owned background changes failed to settle before drain evidence'
+        time.sleep(.1)
+
+
+def prepare_entry(h, executable, arguments, predecessor, produce_drain, qualified, *, settle=None):
     extra = [arg for arg in arguments if arg.startswith('--proof-')]
     command = next((arg for arg in arguments if arg in ('up','repair')), None)
     context = None
@@ -16,14 +30,10 @@ def prepare_entry(h, executable, arguments, predecessor, produce_drain, qualifie
         context = json.loads(h.run([executable,*extra,'maintenance','recovery-context','--json']).stdout)['result']
         needed = context['predecessor'] == predecessor and not context['retainedRecoverySet'] and context['pendingSql'] and (context['compatible'] or command == 'repair')
     if qualified:
-        # App-scoped background controls; never pause the shared server.
-        names = h.sql("SELECT name FROM system.tables WHERE database='analytics' AND position(engine,'MergeTree')>0 ORDER BY name").strip().splitlines()
-        for name in names:
-            h.sql('SYSTEM STOP TTL MERGES analytics.`'+name.replace('`','``')+'`')
-        deadline = time.monotonic() + 60
-        while h.sql("SELECT (SELECT count() FROM system.mutations WHERE database='analytics' AND NOT is_done)+(SELECT count() FROM system.merges WHERE database='analytics')").strip() != '0':
-            assert time.monotonic() < deadline, 'owned background changes failed to settle before drain evidence'
-            time.sleep(.1)
+        if settle is None:
+            settle_background(h.sql)
+        elif needed:
+            settle()
     elif needed:
         raise AssertionError('Cannot produce a new recovery set without established predecessor drain')
     evidence, settings = produce_drain()

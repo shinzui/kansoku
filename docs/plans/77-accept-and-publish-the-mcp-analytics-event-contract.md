@@ -58,6 +58,9 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 
 
 
+2026-11-28 — The replicated harness used an old populated-upgrade path that omitted the required recovery set. It now produces real fenced backups through the shared producer, applies the appended MCP migration after diagnostic repair, and inspects the eligibility column on both replicas. [FRIC-44](../friction-log/44-replicated-migration-fixture-omits-required-recovery-sets.md)
+
+
 ## Decision Log
 
 
@@ -66,9 +69,9 @@ A server owner can submit a completed Model Context Protocol (MCP) tool call to 
 
 ## Outcomes & Retrospective
 
-The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. The repository check passed with 567 deterministic core examples, including the catalog compatibility and queue version cases, plus generated-contract, profile and telemetry validation. The packaged direct ClickHouse gate passed 35 cases with zero failures or skips. Its evidence is in `.dev/acceptance/ch-migrations-q2lcpgd1`. Full service and replicated acceptance remain open.
+The focused scenario passed against the qualified direct ClickHouse candidate. It observed one eligible canonical fact after redelivery and verified that delayed v2 messages and historical rows stay outside MCP reads. The same run checked account stamping, rejection privacy, user history, web sessions and replay after erasure. Its private evidence is in `.dev/acceptance/cohort-uzcl98pd`. The repository check passed with 567 deterministic core examples, including the catalog compatibility and queue version cases, plus generated-contract, profile and telemetry validation. The packaged direct ClickHouse gate passed 35 cases with zero failures or skips. Its evidence is in `.dev/acceptance/ch-migrations-q2lcpgd1`. The focused MCP scenario also passed against the packaged server. Its evidence is in `.dev/acceptance/cohort-8h3jl4z5`. The full service run and remaining replicated cases are pending.
 
-FRIC-43 was accepted. Listing the canonical columns explicitly fits the existing migration safety policy and preserves their positions.
+FRIC-43 was accepted. Listing the canonical columns explicitly fits the existing migration safety policy and preserves their positions. FRIC-44 was resolved by adopting the shared recovery-set producer for the replicated upgrade.
 
 ```bash
 nix develop -c python3 scripts/generate_clickhouse_schema_expectation.py

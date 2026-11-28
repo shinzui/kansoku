@@ -18,6 +18,7 @@ import urllib.parse
 
 from apple_clickhouse_fixture import RoundRobin, run_bridge
 from isolated_clickhouse import free_port
+from recovery_set_fixture import backup_disk
 
 VERSION = '26.8.28.14'
 IMAGE = 'nix-clickhouse-qualified-26.8.28.14-aarch64-darwin'
@@ -111,6 +112,7 @@ def fixture(direct=False, cluster_name='fixture'):
         for i, server in enumerate(replicas):
             path = server['path']
             extra = '' if direct else cluster+f'<zookeeper><node><host>127.0.0.1</host><port>{keeper_port}</port></node></zookeeper><macros><cluster>{cluster_name}</cluster><shard>1</shard><replica>r{i+1}</replica></macros><interserver_http_port>{server["interserver"]}</interserver_http_port><interserver_http_host>127.0.0.1</interserver_http_host><distributed_ddl><path>/clickhouse/task_queue/ddl</path></distributed_ddl>'
+            extra += backup_disk(path/'backups')
             (path/'users.xml').write_text('''<clickhouse><profiles><default><max_threads>2</max_threads><async_insert>1</async_insert><wait_for_async_insert>0</wait_for_async_insert><max_result_rows>1</max_result_rows><result_overflow_mode>break</result_overflow_mode><max_block_size>1</max_block_size></default></profiles><users><default><password>test-password</password><networks><ip>127.0.0.1</ip></networks><profile>default</profile><quota>default</quota><access_management>1</access_management></default></users><quotas><default/></quotas></clickhouse>''')
             (path/'config.xml').write_text(f'''<clickhouse><timezone>UTC</timezone><logger><level>warning</level><log>{path}/server.log</log><errorlog>{path}/error.log</errorlog></logger><path>{path}/data/</path><tmp_path>{path}/tmp/</tmp_path><access_control_path>{path}/access/</access_control_path><users_config>{path}/users.xml</users_config><listen_host>127.0.0.1</listen_host><http_port>{server['http']}</http_port><tcp_port>{server['native']}</tcp_port><max_connections>128</max_connections><max_thread_pool_size>1024</max_thread_pool_size><background_schedule_pool_size>64</background_schedule_pool_size><background_buffer_flush_schedule_pool_size>2</background_buffer_flush_schedule_pool_size><background_message_broker_schedule_pool_size>2</background_message_broker_schedule_pool_size><background_distributed_schedule_pool_size>2</background_distributed_schedule_pool_size><background_pool_size>16</background_pool_size><background_move_pool_size>2</background_move_pool_size><background_fetches_pool_size>2</background_fetches_pool_size><background_common_pool_size>2</background_common_pool_size><mark_cache_size>0</mark_cache_size><uncompressed_cache_size>0</uncompressed_cache_size>{extra}</clickhouse>''')
             launch(server)
@@ -120,6 +122,7 @@ def fixture(direct=False, cluster_name='fixture'):
                 query(i,'GRANT SELECT, INSERT, CREATE TABLE, CREATE VIEW, ALTER TABLE, DROP TABLE, DROP VIEW, TRUNCATE, SYSTEM SYNC REPLICA, SYSTEM SYNC DATABASE REPLICA, CLUSTER, REMOTE ON *.* TO app')
         proxy = RoundRobin([r['http'] for r in replicas])
         data = dict(root=str(root),endpoint=proxy.endpoint,replicas=[request(i,'SELECT toString(serverUUID()) AS id') for i in range(len(replicas))],nativePorts=[r['native'] for r in replicas],cluster=cluster_name,engine='nix',version=VERSION,processes=[dict(pid=r['process'].pid,root=str(r['path']),nativePort=r['native'],httpPort=r['http']) for r in replicas])
+        data['backupRoot'] = str(replicas[0]['path']/'backups')
         (root/'fixture.private.json').write_text(json.dumps(data,indent=2))
         class Lifecycle:
             def __call__(self,index):

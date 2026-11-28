@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+* **Update**: FRIC-44 resolved: Reuse the owned recovery-set producer and verify the direct and two-replica upgrade cases.
+
+
+* **Addition**: FRIC-44 records detour tooling friction with mori://shinzui/kansoku: Replicated migration fixture omits required recovery sets
+
+
 * **Update**: FRIC-43 accepted: Keep the explicit projection under the existing migration safety policy.
 
 * **Addition**: FRIC-43 records detour tooling friction with mori://shinzui/clickhouse-migrate: ClickHouse migration envelope rejects the SELECT REPLACE transformer

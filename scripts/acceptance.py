@@ -319,14 +319,14 @@ def main():
                             verify_user_selection(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'])
                             verify_analyses(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'])
                             verify_cohorts(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'])
-                            def erase_read_user(user):
+                            def erase_read_user(user, scenario='users'):
                                 output = run([admin, 'erase-user', '--account', 'mp4_enrichment', '--user', user,
-                                              '--out', str(ROOT / ('users-erase-' + name + '.json')), '--confirm', '--delete-events'], env, 'users-erasure-' + name, timeout=90)
+                                              '--out', str(ROOT / (scenario + '-erase-' + name + '.json')), '--confirm', '--delete-events'], env, scenario + '-erasure-' + name, timeout=90)
                                 assert json.loads(output)['stage'] == 'complete'
                             verify_users(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'], erase_user=erase_read_user)
                             if not mode:
                                 verify_mcp_contract(base, credentials['enrichment_write'], credentials['enrichment_service'],
-                                                    env=env, account='mp4_enrichment', erase_user=erase_read_user,
+                                                    env=env, account='mp4_enrichment', erase_user=lambda user: erase_read_user(user, 'mcp'),
                                                     log=ROOT / (name + '.log'))
                                 (SAFE / 'mcp-contract.log').write_text('Required MCP ingest/eligibility scenario passed.\n')
                                 verify_fixture_isolation(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'], env=env)
