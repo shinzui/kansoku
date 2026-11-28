@@ -259,11 +259,11 @@ def main():
                 return rpc('query',sql=sql) if direct else rows(rpc('replica',index=index,sql=sql))
             def events():
                 return [replica(i,'SELECT * FROM kansoku_migration_ledger.events ORDER BY sequence') for i in ([0] if direct else [0,1])]
+            # Re-initialization with matching ledger exercises interrupted recovery.
+            entry(['up','--initialize-ledger',env['KANSOKU_CH_MIGRATION_LEDGER_ID']])
             from mcp_analytics_acceptance import SCHEMA_QUERY, verify_mcp_columns
             for index in ([0] if direct else [0, 1]):
                 verify_mcp_columns(replica(index, SCHEMA_QUERY))
-            # Re-initialization with matching ledger exercises interrupted recovery.
-            entry(['up','--initialize-ledger',env['KANSOKU_CH_MIGRATION_LEDGER_ID']])
             before_events = events()
             if direct:
                 Path('.dev/acceptance/direct-control-events.private').write_text(json.dumps(before_events[0]))

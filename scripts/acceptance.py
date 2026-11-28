@@ -351,6 +351,7 @@ def main():
                         privacy(name, credentials['service_token'], sentinel)
                         output = (ROOT / (name + '.log')).read_text(errors='replace')
                         assert all(address not in output for address in ADDRESSES), 'request country address leaked into logs/spans'
+                    assert (SAFE / 'mcp-contract.log').is_file(), 'required MCP contract scenario did not run'
                     if sdk:
                         verify_sdk_protocol(server,admin,env,ROOT / 'sdk-protocol',sdk,TOKENS)
                         verify_identity_browser(server,admin,env,ROOT / 'identity-browser',sdk,TOKENS)

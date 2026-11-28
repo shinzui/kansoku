@@ -101,6 +101,9 @@ def direct_case(root,native,proof,pg_migrate,admin,server,owned,FaultProxy):
         assert observation(h.sql)==expected(0)
         insert_after(h.sql)
         assert observation(h.sql)==expected(0)
+        # Repair resumes the active migration only. The appended MCP migration
+        # must still run once before the current-plan idempotence check.
+        h.observed_entry(['up'],expected_sql=2)
         h.observed_entry(['up'],expected_sql=0)
         h.finish()
         # Clear and repeat the same authored replay to prove old block identities
