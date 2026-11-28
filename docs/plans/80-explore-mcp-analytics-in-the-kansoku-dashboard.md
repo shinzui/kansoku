@@ -23,6 +23,11 @@ provenance:
       at: 2026-11-27T20:13:19Z
       mode: "update"
       note: "Apply review: real contract refresh, owned live driver, expected failure category"
+    - model: "gpt-6.2-sol"
+      harness: "codex-cli"
+      at: 2026-11-28T20:20:36Z
+      mode: "implement"
+      note: "Consume the accepted MCP query contract and prove the full dashboard journey"
 ---
 
 # Explore MCP analytics in the Kansoku dashboard

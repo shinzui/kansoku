@@ -47,8 +47,8 @@ A service-token holder can answer which tools are used, how often they fail, how
 ## Progress
 
 
-- [ ] An authenticated report returns exact range totals, daily series and breakdowns for real accepted MCP observations.
-- [ ] A paged session directory and chronological history return scoped, whitelisted metadata, including equal-time events and partial date windows.
+- [x] An authenticated report returns exact range totals, daily series and breakdowns for real accepted MCP observations.
+- [x] A paged session directory and chronological history return scoped, whitelisted metadata, including equal-time events and partial date windows.
 
 2026-11-28 — Both route families passed focused native HTTP acceptance in an owned
 stack. The four-call fixture yielded one failure, p50 400 ms and p95 670 ms. This
@@ -70,6 +70,16 @@ remains open.
 
 ## Outcomes & Retrospective
 
+2026-11-28 — Accepted the four service-token routes and generated OpenAPI from
+`b3e5e12ed682c528d8b7fde72ab32fbb8991f10c`. The HTTP fixture passed against both
+source and packaged servers (`cohort-3u1kzovh`, `cohort-fwgwteww`). The sampled
+range returned 4 calls, 1 failure, 25%, p50 400 ms and p95 670 ms. The proof
+covered legacy masking, redelivery, day boundaries, grouped nulls, scoped
+Relay pages, erasure and served OpenAPI. The native socket fault returned a
+retryable 503 and recovered in the same pool. The administrative retention
+scenario removed the expired session and preserved the fresh one. The
+deterministic check passed 572 core examples and 23 client examples. The
+broader packaged run with the required SDK remains an initiative gate.
 
 
 
