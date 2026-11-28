@@ -70,7 +70,7 @@ The producer repository pins committed server contracts and currently distribute
 |---|---|---|---|---|---|
 | EP-77 | Accept and publish the MCP analytics event contract | [77-accept-and-publish-the-mcp-analytics-event-contract.md](../plans/77-accept-and-publish-the-mcp-analytics-event-contract.md) | None | None | Complete |
 | EP-78 | Instrument MCP servers with the Kansoku TypeScript SDK | [78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md](../plans/78-instrument-mcp-servers-with-the-kansoku-typescript-sdk.md) | EP-77 | None | In Progress |
-| EP-79 | Serve MCP tool quality and session analytics | [79-serve-mcp-tool-quality-and-session-analytics.md](../plans/79-serve-mcp-tool-quality-and-session-analytics.md) | EP-77 | None | Not Started |
+| EP-79 | Serve MCP tool quality and session analytics | [79-serve-mcp-tool-quality-and-session-analytics.md](../plans/79-serve-mcp-tool-quality-and-session-analytics.md) | EP-77 | None | In Progress |
 | EP-80 | Explore MCP analytics in the Kansoku dashboard | [80-explore-mcp-analytics-in-the-kansoku-dashboard.md](../plans/80-explore-mcp-analytics-in-the-kansoku-dashboard.md) | EP-79 to start, EP-78 for milestone 2 | None | Not Started |
 
 
@@ -103,7 +103,7 @@ During implementation, EP-77 creates one service ADR in the profile-governed `do
 ## Progress
 
 
-EP-77 is complete. The repository check, direct and replicated migration gates, and full packaged acceptance passed. EP-78 is implementing the Node producer against the accepted catalog. EP-79 is ready to consume the committed canonical eligibility marker.
+EP-77 is complete. The repository check, direct and replicated migration gates, and full packaged acceptance passed. EP-78 passed its focused SDK roundtrip and is running full acceptance. EP-79 is implementing the scoped reads from the accepted canonical facts.
 
 
 ## Surprises & Discoveries

@@ -5,7 +5,7 @@ description: Use closed MCP event schemas and first-acceptance eligibility to pr
 docId: ADR-28
 status: Accepted
 date: 2026-11-28
-timestamp: 2026-11-28T18:59:55Z
+timestamp: 2026-11-28T20:01:33Z
 generated:
   by: codex-cli/gpt-6.2-sol
   at: 2026-11-28T18:59:55Z
@@ -43,6 +43,21 @@ for rows without the first-acceptance marker. This protects user history and gen
 property dimensions as well as the dedicated MCP reads. Historical raw rows
 keep their original payload and a default-false marker. Existing web sessions
 continue to use web-source events.
+
+## Read populations
+
+Compute MCP reads from eligible, retained v1 agent facts in the authenticated account.
+Reports include unlinked completed calls in the call denominator and exact latency
+population. Session and user counts use explicitly supplied nonempty IDs from completed
+calls. Count sessions by server and analytics session ID. A directory entry requires a
+completed call in the selected window and can include discovery among its observed times
+and timeline entries. Discovery-only sessions return the same missing response as any
+session outside the selection. The timeline projects approved metadata fields and pages
+within one fixed account, server, session, and date selection.
+
+Read windows use inclusive lower and exclusive upper UTC days. The current unfinished
+UTC day is available as a partial day. Whole-range and daily percentiles use their own
+underlying facts. Retention and erasure apply through the canonical source.
 
 ## Rollout
 

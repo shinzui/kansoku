@@ -411,6 +411,21 @@ def _verify_lifecycle(admin, cli, pg, ch, request, metric, total, event, archive
     eventually(lambda: total('page-views', **{'from': day, 'to': end}) == 1, 'fresh retention fact')
     ch("CREATE TABLE analytics.admin_retention_replay ENGINE=Memory AS SELECT * FROM analytics.events_raw WHERE event_id='admin-retention-old'")
     archive(old)
+    old_mcp_day = (yesterday - timedelta(days=45)).isoformat()
+    mcp_server = 'admin-retention-mcp'
+    expired_session, kept_session = str(uuid.uuid4()), str(uuid.uuid4())
+    for stamp, session in ((old_mcp_day, expired_session), (day, kept_session)):
+        call = dict(eventId=str(uuid.uuid4()), eventName='mcp_tool_call', schemaVersion=1, source='agent',
+                    sourceService=mcp_server, occurredAt=stamp + 'T12:00:00Z', receivedAt=stamp + 'T12:00:00Z',
+                    sessionId=session, properties=dict(toolName='lookup', outcome='success', durationMs=12), context={})
+        assert post(call)['accepted'] == 1
+
+    def mcp_read(path, expected=200):
+        selection = urllib.parse.urlencode({'from': old_mcp_day, 'to': end, 'server': mcp_server})
+        return request('/mcp/' + path + '?' + selection, service, expected=expected)
+
+    eventually(lambda: mcp_read('overview')['totals']['calls'] == 2, 'MCP calls before retention')
+    assert len(mcp_read(f'sessions/{expired_session}/events')['edges']) == 1
     configured = dict(env, KANSOKU_EVENTS_RETENTION_DAYS='30')
     preview = json.loads(cli('apply-retention', settings=configured))
     assert preview['preview'] and preview['days'] == 30
@@ -418,6 +433,11 @@ def _verify_lifecycle(admin, cli, pg, ch, request, metric, total, event, archive
     accepted_before_retention = int(pg('SELECT count(*) FROM kansoku.accepted_events;'))
     assert json.loads(cli('apply-retention', '--out', str(root / 'retention.json'), '--confirm', settings=configured))['stage'] == 'complete'
     assert int(pg('SELECT count(*) FROM kansoku.accepted_events;')) == accepted_before_retention
+    assert mcp_read('overview')['totals']['calls'] == 1
+    assert [edge['node']['sessionId'] for edge in mcp_read('sessions')['edges']] == [kept_session]
+    assert mcp_read(f'sessions/{expired_session}/events', expected=404)['code'] == 'mcp_session_not_found'
+    assert len(mcp_read(f'sessions/{kept_session}/events')['edges']) == 1
+    print('MCP retention: expired calls and timeline removed; fresh call and timeline retained.', flush=True)
     assert ch("SELECT count() FROM analytics.events_raw WHERE occurred_at<now()-INTERVAL 30 DAY") == '0'
     assert ch('SELECT uniqExactMerge(views) FROM analytics.page_views_by_route WHERE account_id=' + account_sql) == '1'
     assert total('page-views', **{'from': day, 'to': end}) == 1

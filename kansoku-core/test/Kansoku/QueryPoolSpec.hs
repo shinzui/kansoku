@@ -10,12 +10,20 @@ import Data.ByteString qualified as BS
 import Data.Generics.Labels ()
 import Data.IORef
 import Data.Time.Clock (diffUTCTime, getCurrentTime)
+import Data.UUID qualified as UUID
+import Kansoku.Api.Response qualified as Response
+import Kansoku.Auth.Types (ApiKeyId (..), AuthenticatedPrincipal (..), CredentialKind (..), MetricsPrincipal (..))
 import Kansoku.ClickHouse
 import Kansoku.Config (loadConfig)
+import Kansoku.Event (AccountId (..))
 import Kansoku.Exception (trySynchronous)
+import Kansoku.Mcp.Api qualified as Mcp
+import Kansoku.Mcp.Handler (mcpServer)
+import Kansoku.Mcp.Types (McpOverview (..), McpSummary (..))
 import Kansoku.Prelude ((&), (.~))
 import Network.Socket
 import Network.Socket.ByteString (recv, sendAll)
+import Servant (runHandler)
 import System.Environment (lookupEnv)
 import System.Timeout (timeout)
 import Test.Hspec
@@ -71,6 +79,29 @@ spec = describe "Kansoku.QueryPool native lifetime" $ do
         -- An unwinding operation must not reconnect, even when that reconnect fails.
         readIORef (accepted proxy) `shouldReturn` acceptedBefore
         recover proxy pool
+
+  it "returns a retryable MCP problem on a stalled native socket and recovers on the same pool" $ withNative $ \cfg ->
+    withProxy cfg $ \proxy ->
+      bracket (newQueryPoolWithLimits (through proxy cfg) 1 (MetricsQueryLimits 1 536870912)) closeQueryPool $ \pool -> do
+        let principal = MetricsPrincipal (AuthenticatedPrincipal (ApiKeyId UUID.nil) ServiceToken (AccountId "mcp-deadline-fixture"))
+            overview = runHandler (Mcp.overview (mcpServer pool) principal (read "2026-11-28") (read "2026-11-29") Nothing)
+            expectEmpty =
+              overview >>= \case
+                Right (Response.KansokuOk McpOverview {totals = McpSummary {calls}}) -> calls `shouldBe` 0
+                _ -> expectationFailure "MCP reads did not recover"
+        expectEmpty
+        writeIORef (fault proxy) Stall
+        began <- getCurrentTime
+        overview >>= \case
+          Right (Response.KansokuUnavailable problem) -> do
+            Response.code problem `shouldBe` "clickhouse_unavailable"
+            Response.retryable problem `shouldBe` True
+          _ -> expectationFailure "expected a retryable MCP problem"
+        elapsed <- realToFrac . (`diffUTCTime` began) <$> getCurrentTime :: IO Double
+        elapsed `shouldSatisfy` (< 2)
+        drained proxy
+        writeIORef (fault proxy) Pass
+        expectEmpty
 
   it "propagates cancellation after cleanup and does not accumulate native workers" $ withNative $ \cfg ->
     withProxy cfg $ \proxy ->

@@ -87,6 +87,9 @@ library
     Kansoku.Ingest.UserAgent
     Kansoku.Logging
     Kansoku.Maintenance
+    Kansoku.Mcp.Handler
+    Kansoku.Mcp.Query
+    Kansoku.Mcp.Validation
     Kansoku.Metrics.Custom
     Kansoku.Metrics.DefinitionHandler
     Kansoku.Metrics.DefinitionStore
@@ -215,6 +218,7 @@ test-suite kansoku-core-test
     Kansoku.Ingest.ServiceSpec
     Kansoku.Ingest.TimestampSpec
     Kansoku.LimitsSpec
+    Kansoku.Mcp.HandlerSpec
     Kansoku.Metrics.AcquisitionIntegrationSpec
     Kansoku.Metrics.ActivityIntegrationSpec
     Kansoku.Metrics.CustomSpec

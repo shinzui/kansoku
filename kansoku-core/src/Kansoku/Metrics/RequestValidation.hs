@@ -23,9 +23,12 @@ validateMetricRequest request = case allowedParameters requestPath of
       invalid : _ -> Left ("unsupported_query_parameter", "unsupported query parameter: " <> Text.take 128 invalid)
       [] -> pure ()
     let filterNames = if requestPath == ["metrics", "retention"] then ["filter", "startFilter", "returnFilter"] else ["filter"]
-        repeatable = if requestPath == ["metrics", "paths"] then filterNames else filterNames <> ["exclude"]
+        repeatable
+          | take 1 requestPath == ["mcp"] = []
+          | requestPath == ["metrics", "paths"] = filterNames
+          | otherwise = filterNames <> ["exclude"]
     unless (length (filter (`notElem` repeatable) names) == length (nub (filter (`notElem` repeatable) names))) $
-      Left ("invalid_query_parameter", "only " <> Text.intercalate " and " repeatable <> " may be repeated")
+      Left ("invalid_query_parameter", if null repeatable then "MCP query parameters may appear once" else "only " <> Text.intercalate " and " repeatable <> " may be repeated")
     unless (all (\(name, operand) -> name `elem` map Text.encodeUtf8 filterNames || isJust operand) query) $
       Left ("invalid_query_parameter", "query parameters require a value")
     let exclusions = [operand | ("exclude", operand) <- query]
@@ -69,6 +72,10 @@ validateMetricRequest request = case allowedParameters requestPath of
 
 allowedParameters :: [Text] -> Maybe [Text]
 allowedParameters = \case
+  ["mcp", "overview"] -> Just ["from", "to", "server"]
+  ["mcp", "breakdown"] -> Just ["from", "to", "server", "tool", "by"]
+  ["mcp", "sessions"] -> Just ["from", "to", "server", "first", "after", "last", "before"]
+  ["mcp", "sessions", _, "events"] -> Just ["from", "to", "server", "first", "after", "last", "before"]
   ["users"] -> Just ["from", "to", "search", "order", "includeBots", "filter", "first", "after", "last", "before"]
   ["users", "activity-counts"] -> Just ["from", "to", "includeBots"]
   ["users", _] -> Just []

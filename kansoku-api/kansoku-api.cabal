@@ -46,6 +46,8 @@ library
     Kansoku.Event.Types
     Kansoku.Event.Validation
     Kansoku.Ingest.Api
+    Kansoku.Mcp.Api
+    Kansoku.Mcp.Types
     Kansoku.Metrics.Api
     Kansoku.Metrics.Definition
     Kansoku.Metrics.DefinitionApi

@@ -4,7 +4,7 @@ title: "Query metrics"
 description: "Look up metric populations, query bounds, filters, grouping, analytical semantics, cohorts and saved definitions."
 docId: DOC-10
 tags: ["metrics", "queries", "identity", "cohorts"]
-timestamp: 2026-11-13T14:55:39Z
+timestamp: 2026-11-28T20:01:33Z
 generated:
   by: process:codex
   at: "2026-11-06T14:31:34Z"
@@ -1353,6 +1353,50 @@ resurrect deleted facts. Unknown/repeated scalar parameters,
 invalid ranges/search/sort/filter combinations and exhausted resources return complete
 errors. Errors use `application/problem+json`, except Relay pagination 400 wire errors use
 JSON. Expensive retained-history reads can return retryable 503 rather than truncated input.
+
+## MCP analytics
+
+Use a service token for these four routes. Each requires paired `from` and `to` UTC dates
+spanning 1–366 days. The interval includes `from` and excludes `to`. To see the current
+unfinished UTC day, set `from` to today and `to` to tomorrow. That day's values change as
+more observations arrive. The optional `server` selection matches the exact case-sensitive
+server key. Session history requires it.
+
+| Route | Population |
+|---|---|
+| `/mcp/overview` | Whole-range totals and one row per UTC day, zero-filled. |
+| `/mcp/breakdown` | Exact groups by server, tool, client, model, outcome, error kind, intent tag or capability tag. |
+| `/mcp/sessions` | Server/session pairs containing a completed call in the window. |
+| `/mcp/sessions/{sessionId}/events` | Chronological observations for a directory entry, clipped to the same window. |
+
+Completed calls include stateless calls. Failures include tool errors, protocol errors and
+cancellations. Failure rate divides failures by all completed calls. p50 and p95 use exact
+inclusive interpolation over the calls in their own window, including failures. Range
+percentiles are computed directly from all calls. A window with no calls has null latency and
+rate. Linked calls have an analytics session ID. Session and identified-user counts use
+the distinct nonempty IDs observed among calls, scoped by server for session IDs.
+Discovery, unknown-tool requests and explicit capability gaps have their own totals.
+
+Use `by=tool` for server/tool pairs. `by=errorKind` counts failed calls and includes null
+for unreported categories. A call-based breakdown supports the optional `tool` filter.
+`by=capabilityTag` reports only category counts from explicit gap observations. An
+aggregate with more than 1,000 groups returns `mcp_breakdown_too_large`. Narrow the selected
+range or filter to an exact server or tool.
+
+Session pages support `first` and `after`, or `last` and `before`, with default 20 and
+maximum 100. Keep the account, dates, and server fixed when reusing a cursor. Directory
+first/last timestamps include observed discovery in the interval. Timeline rows expose
+approved metadata fields and omit unavailable values. A discovery-only, foreign,
+expired, or out-of-range session returns `mcp_session_not_found`. Pages are current reads
+and can change as events arrive or expire.
+
+```bash
+curl --fail-with-body \
+  -H "Authorization: Bearer $KANSOKU_SERVICE_TOKEN" \
+  "$KANSOKU_URL/mcp/overview?from=2026-11-25&to=2026-11-27&server=docs"
+```
+
+See [MCP observations](send-events.md#mcp-server-observations) to instrument a server.
 
 ## Save and reopen client analyses
 

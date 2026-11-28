@@ -231,6 +231,7 @@ validationApplicationWithPool pool =
         Api.users = usersServer (error "users PostgreSQL unused") (error "users ClickHouse unused"),
         Api.cohorts = error "cohort routes are unused in metric handler tests",
         Api.metrics = metricsServer pool,
+        Api.mcp = mcpServer pool,
         Api.schemas = pure (schemaCatalog defaultRegistry)
       }
 
@@ -247,5 +248,6 @@ authenticatedValidationApplication =
         Api.users = usersServer (error "users unused") (error "users unused"),
         Api.cohorts = error "cohort routes unused",
         Api.metrics = metricsServer (error "query pool must not be forced"),
+        Api.mcp = mcpServer (error "query pool must not be forced"),
         Api.schemas = pure (schemaCatalog defaultRegistry)
       }

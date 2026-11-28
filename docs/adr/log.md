@@ -1,6 +1,9 @@
 # Bundle Update Log
 
 ## 2026-11-28
+
+* **Update**: ADR-28 records MCP read population, session and partial UTC day rules.
+
 * **Add**: Recorded the reserved MCP envelope, queue eligibility, historical property suppression, and rollout order.
 
 ## 2026-11-14

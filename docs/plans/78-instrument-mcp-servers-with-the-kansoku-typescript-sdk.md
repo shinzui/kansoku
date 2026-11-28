@@ -53,6 +53,12 @@ An MCP server author can instrument a real TypeScript server, invoke a tool and 
 
 ## Surprises & Discoveries
 
+2026-11-28 — The full SDK-required run passed 712 source examples before the
+native query-pool script timed out rebuilding the same test executable under
+different Cabal flags. Packaged acceptance now passes its prebuilt test
+executable to the native recovery and limits scenarios.
+[FRIC-45](../friction-log/45-packaged-acceptance-rebuilds-its-native-recovery-tests-inside-the-timeout.md)
+
 
 
 

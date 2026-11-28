@@ -51,6 +51,7 @@ import Kansoku.Ingest.Handler (ingestServer)
 import Kansoku.Ingest.Service (IngestService, ingestRequestContext, newIngestService)
 import Kansoku.Logging (Log, logError, logInfo, runLogStderr)
 import Kansoku.Maintenance (MaintenancePool, MaintenanceUnavailable (..), withTraffic)
+import Kansoku.Mcp.Handler (mcpServer)
 import Kansoku.Metrics.DefinitionHandler (definitionsServer)
 import Kansoku.Metrics.Handler (metricsServerWithCohorts)
 import Kansoku.Observability (PipelineMetrics)
@@ -100,6 +101,7 @@ kansokuServer pgPool settings analysisLimit service queryPool =
       analyses = analysesServer settings analysisLimit pgPool,
       metricDefinitions = definitionsServer pgPool,
       users = usersServer pgPool queryPool,
+      mcp = mcpServer queryPool,
       cohorts = cohortsServer settings pgPool queryPool,
       schemas = pure (schemaCatalog defaultRegistry)
     }
@@ -125,6 +127,7 @@ maintenanceTraffic pool app request respond
       "v1" : name : _ -> name `elem` ["events", "batch", "beacon"]
       "metrics" : _ : _ -> True
       "users" : _ -> True
+      "mcp" : _ -> True
       "cohorts" : _ -> True
       "metric-definitions" : _ -> True
       "analyses" : _ -> True

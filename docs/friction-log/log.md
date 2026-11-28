@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+* **Addition**: FRIC-45 records detour tooling friction with mori://shinzui/kansoku: Packaged acceptance rebuilds its native recovery tests inside the timeout
+
+
 * **Update**: FRIC-44 resolved: Reuse the owned recovery-set producer and verify the direct and two-replica upgrade cases.
 
 

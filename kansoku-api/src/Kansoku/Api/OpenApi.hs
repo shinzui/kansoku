@@ -37,6 +37,7 @@ import Kansoku.Event
     VersionedEventSchema,
   )
 import Kansoku.Ingest.Api (BatchAck, BeaconEnvelope, IngestAck, IngestEvent, RejectedEvent)
+import Kansoku.Mcp.Types
 import Kansoku.Metrics.Api (AcquisitionMeasure, AggregateBy, CohortMode, ExperimentMeasure, FunnelAttribution, FunnelCounting, FunnelMeasure, FunnelMode, MetricPoint, MetricResult, OrganizationAttribution, PathBy, RetentionMode, RetentionPeriod, SessionMeasure, TimeGrain, UserWindow)
 import Kansoku.Metrics.Definition
 import Kansoku.Metrics.Filter (FilterOp, MetricFilter)
@@ -520,6 +521,46 @@ instance O.ToSchema UserHost where
 
 instance O.ToSchema UserActivityCounts
 
+instance O.ToSchema McpOverview
+
+instance O.ToSchema McpSummary where
+  declareNamedSchema proxy = mcpSampleFields <$> O.genericDeclareNamedSchema O.defaultSchemaOptions proxy
+
+instance O.ToSchema McpDay where
+  declareNamedSchema proxy = mcpSampleFields <$> O.genericDeclareNamedSchema O.defaultSchemaOptions proxy
+
+mcpSampleFields :: O.NamedSchema -> O.NamedSchema
+mcpSampleFields named = foldr nullable named ["failureRate", "p50Ms", "p95Ms"]
+  where
+    nullable field schema =
+      schema
+        & O.schema
+        %~ ( \fields ->
+               fields
+                 & O.properties
+                 . at field
+                 ?~ O.Inline (mempty & O.type_ ?~ O.OpenApiTypeArray [O.OpenApiNumber, O.OpenApiNull])
+                 & O.required
+                 %~ (field :)
+           )
+
+instance O.ToParamSchema McpBreakdownBy where
+  toParamSchema _ = mempty & O.type_ ?~ O.OpenApiTypeSingle O.OpenApiString & O.enum_ ?~ map (A.String . breakdownName) [minBound .. maxBound]
+
+instance O.ToSchema McpBreakdownBy where
+  declareNamedSchema proxy = pure (O.NamedSchema (Just "McpBreakdownBy") (O.toParamSchema proxy))
+
+instance O.ToSchema McpBreakdown
+
+instance O.ToSchema McpGroup where
+  declareNamedSchema proxy =
+    (\named -> nullableUserFields ["label"] named & O.schema . O.required %~ ("label" :))
+      <$> O.genericDeclareNamedSchema O.defaultSchemaOptions proxy
+
+instance O.ToSchema McpSession
+
+instance O.ToSchema McpObservation
+
 instance O.ToSchema A.Value where
   declareNamedSchema _ = pure (O.NamedSchema Nothing mempty)
 
@@ -568,7 +609,7 @@ withSelectionPageProblems =
   O.paths
     %~ imap
       ( \path item ->
-          if path `elem` ["/users", "/users/{userId}/events", "/analyses"]
+          if path `elem` ["/users", "/users/{userId}/events", "/analyses", "/mcp/sessions", "/mcp/sessions/{sessionId}/events"]
             then
               item
                 & O.get

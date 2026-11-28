@@ -31,6 +31,7 @@ import Kansoku.Ingest.RateLimitSpec qualified
 import Kansoku.Ingest.ServiceSpec qualified
 import Kansoku.Ingest.TimestampSpec qualified
 import Kansoku.LimitsSpec qualified
+import Kansoku.Mcp.HandlerSpec qualified
 import Kansoku.Metrics.AcquisitionIntegrationSpec qualified
 import Kansoku.Metrics.ActivityIntegrationSpec qualified
 import Kansoku.Metrics.CustomSpec qualified
@@ -98,6 +99,7 @@ normalTests = hspec $ do
   Kansoku.Auth.TokenSpec.spec
   Kansoku.Users.QuerySpec.spec
   Kansoku.Users.HandlerSpec.spec
+  Kansoku.Mcp.HandlerSpec.spec
   Kansoku.Cohort.QuerySpec.spec
   Kansoku.ConfigSpec.spec
   Kansoku.ReplicaTopologySpec.spec

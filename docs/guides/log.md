@@ -2,6 +2,9 @@
 
 ## 2026-11-28
 
+* **Update**: DOC-10 explains MCP report populations, bounds, and session cursors.
+
+
 * **Update**: Added an Agent-source example for completed MCP tool calls.
 
 * **Update**: Documented the closed v1 MCP observation envelope and HTTP example.

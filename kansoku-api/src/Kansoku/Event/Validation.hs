@@ -10,6 +10,7 @@ module Kansoku.Event.Validation
     mcpAnalyticsEligible,
     mcpAnalyticsEnvelopeValid,
     mcpAnalyticsIdValid,
+    mcpAnalyticsLabelValid,
   )
 where
 
@@ -171,7 +172,7 @@ mcpAnalyticsEnvelopeValid = all allowed . KeyMap.toList
 validTypedMcpEnvelope :: AnalyticsEvent -> Bool
 validTypedMcpEnvelope event =
   event ^. #source == Agent
-    && maybe False isMcpLabel (event ^. #sourceService)
+    && maybe False mcpAnalyticsLabelValid (event ^. #sourceService)
     && mcpAnalyticsIdValid (unEventId (event ^. #eventId))
     && maybe True (mcpAnalyticsIdValid . unSessionId) (event ^. #sessionId)
     && maybe True (not . Text.null . unUserId) (event ^. #userId)
@@ -183,8 +184,8 @@ validTypedMcpEnvelope event =
 mcpAnalyticsIdValid :: Text -> Bool
 mcpAnalyticsIdValid = isJust . UUID.fromText
 
-isMcpLabel :: Text -> Bool
-isMcpLabel value =
+mcpAnalyticsLabelValid :: Text -> Bool
+mcpAnalyticsLabelValid value =
   not (Text.null value) && Text.length value <= 128 && Text.all allowed value
   where
     allowed c = isAsciiLower c || isAsciiUpper c || isDigit c || c `elem` ("._-" :: String)
@@ -340,7 +341,7 @@ propertyPatternMatches (Just NonNegativeIntegerPattern) (Number value) =
   let numeric = Scientific.toRealFloat value :: Double
    in not (isInfinite numeric || isNaN numeric) && value >= 0 && Scientific.isInteger value
 propertyPatternMatches (Just SqlNamePattern) (String value) = isSqlSafeName value
-propertyPatternMatches (Just McpLabelPattern) (String value) = isMcpLabel value
+propertyPatternMatches (Just McpLabelPattern) (String value) = mcpAnalyticsLabelValid value
 propertyPatternMatches (Just (EnumPattern allowed)) (String value) = value `elem` allowed
 propertyPatternMatches (Just (NonNegativeNumberAtMost limit)) (Number value) = value >= 0 && value <= fromIntegral limit
 propertyPatternMatches (Just (NonNegativeIntegerAtMost limit)) (Number value) = value >= 0 && value <= fromIntegral limit && Scientific.isInteger value

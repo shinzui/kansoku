@@ -10,6 +10,7 @@ import Kansoku.Analysis.Api (Analyses)
 import Kansoku.Cohort.Api (Cohorts)
 import Kansoku.Event.Contract (SchemaCatalog)
 import Kansoku.Ingest.Api (IngestRoutes)
+import Kansoku.Mcp.Api (McpRoutes)
 import Kansoku.Metrics.Api (MetricsRoutes)
 import Kansoku.Metrics.DefinitionApi (MetricDefinitions)
 import Kansoku.Prelude
@@ -24,6 +25,7 @@ data KansokuAPI mode = KansokuAPI
     metricDefinitions :: mode :- NamedRoutes MetricDefinitions,
     analyses :: mode :- NamedRoutes Analyses,
     users :: mode :- NamedRoutes Users,
+    mcp :: mode :- NamedRoutes McpRoutes,
     cohorts :: mode :- NamedRoutes Cohorts,
     schemas :: mode :- SchemaAPI
   }

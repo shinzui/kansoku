@@ -54,6 +54,7 @@ import Kansoku.Event
   )
 import Kansoku.Ingest.Api qualified as Ingest
 import Kansoku.Ingest.RequestContext (emptyRequestContext)
+import Kansoku.Mcp.Handler (mcpServer)
 import Kansoku.Metrics.Api qualified as Metrics
 import Kansoku.Metrics.Definition qualified as Definition
 import Kansoku.Metrics.DefinitionApi qualified as Definition
@@ -334,6 +335,7 @@ sentinelKansokuServer =
   Api.KansokuAPI
     { Api.ingest = sentinelIngestServer,
       Api.metrics = sentinelMetricsServer,
+      Api.mcp = mcpServer (error "MCP routes unused in metric routing tests"),
       Api.analyses = sentinelAnalyses,
       Api.metricDefinitions = sentinelDefinitions,
       Api.users = sentinelUsers,

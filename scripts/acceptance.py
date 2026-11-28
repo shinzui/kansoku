@@ -19,6 +19,7 @@ from shared_clickhouse_maintenance_acceptance import verify as verify_shared_mai
 from ingest_acceptance import verify_ingest
 from json_storage_acceptance import verify_json_storage
 from mcp_analytics_acceptance import verify_mcp_contract
+from mcp_read_acceptance import verify_mcp_reads
 from acceptance_fixture_isolation import verify_fixture_isolation
 from activity_acceptance import verify_activity, verify_calendar_retention
 from funnel_acceptance import verify_funnels
@@ -255,10 +256,11 @@ def main():
                     env = native_env
                     apply_migrations(env)
                     env['KANSOKU_QUERY_LIMIT_FIXTURES'] = '1'
-                    hspec([binary('kansoku-core:test:kansoku-core-test')], env=env, log=ROOT / 'core-tests.log', timeout=300)
+                    core_test = binary('kansoku-core:test:kansoku-core-test')
+                    hspec([core_test], env=env, log=ROOT / 'core-tests.log', timeout=300)
                     probes([binary('kansoku-core:test:kansoku-probe-test')], env=env, log=ROOT / 'probe-tests.log')
-                    run(['python3', 'scripts/native-query-pool.py'], env, 'native-recovery', timeout=120)
-                    run(['python3', 'scripts/query-limits.py'], env, 'native-limits', timeout=300)
+                    run(['python3', 'scripts/native-query-pool.py', '--test-binary', core_test], env, 'native-recovery', timeout=120)
+                    run(['python3', 'scripts/query-limits.py', '--test-binary', core_test], env, 'native-limits', timeout=300)
                     run(['python3', 'scripts/replay-safety.py'], env, 'native-replay', timeout=240)
                     run(['python3', 'scripts/identity_acceptance.py'], env, 'native-identity', timeout=240)
                     seed(env)
@@ -331,6 +333,11 @@ def main():
                                                     env=env, account='mp4_enrichment', erase_user=lambda user: erase_read_user(user, 'mcp'),
                                                     log=ROOT / (name + '.log'))
                                 (SAFE / 'mcp-contract.log').write_text('Required MCP ingest/eligibility scenario passed.\n')
+                                verify_mcp_reads(base, credentials['enrichment_write'], credentials['enrichment_service'],
+                                                 credentials['other_token'], env=env, account='mp4_enrichment',
+                                                 erase_user=lambda user: erase_read_user(user, 'mcp-read'),
+                                                 evidence=ROOT / 'mcp-read-example.json')
+                                (SAFE / 'mcp-read.log').write_text('Required MCP native read scenario passed.\n')
                                 if sdk:
                                     verify_mcp_sdk(base, credentials['enrichment_write'], 'mp4_enrichment', env, ROOT, sdk)
                                     (SAFE / 'mcp-sdk.log').write_text('Required MCP SDK roundtrip passed.\n')
@@ -357,6 +364,7 @@ def main():
                         output = (ROOT / (name + '.log')).read_text(errors='replace')
                         assert all(address not in output for address in ADDRESSES), 'request country address leaked into logs/spans'
                     assert (SAFE / 'mcp-contract.log').is_file(), 'required MCP contract scenario did not run'
+                    assert (SAFE / 'mcp-read.log').is_file(), 'required MCP native read scenario did not run'
                     if sdk:
                         assert (SAFE / 'mcp-sdk.log').is_file(), 'required MCP SDK scenario did not run'
                         verify_sdk_protocol(server,admin,env,ROOT / 'sdk-protocol',sdk,TOKENS)

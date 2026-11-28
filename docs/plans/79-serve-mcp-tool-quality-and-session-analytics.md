@@ -23,6 +23,11 @@ provenance:
       at: 2026-11-27T20:13:19Z
       mode: "update"
       note: "Apply review: partial-day ranges, discovery-only 404, session fixture, ADR amendment"
+    - model: "gpt-6.2-sol"
+      harness: "codex-cli"
+      at: 2026-11-28T19:54:30Z
+      mode: "implement"
+      note: "Implement scoped MCP reports and session pages from eligible facts"
 ---
 
 # Serve MCP tool quality and session analytics
@@ -44,6 +49,12 @@ A service-token holder can answer which tools are used, how often they fail, how
 
 - [ ] An authenticated report returns exact range totals, daily series and breakdowns for real accepted MCP observations.
 - [ ] A paged session directory and chronological history return scoped, whitelisted metadata, including equal-time events and partial date windows.
+
+2026-11-28 — Both route families passed focused native HTTP acceptance in an owned
+stack. The four-call fixture yielded one failure, p50 400 ms and p95 670 ms. This
+run exercised writer redelivery, date clipping, both cursor directions, the
+1,000/1,001 group boundary, erasure and served OpenAPI. The full packaged gate
+remains open.
 
 
 ## Surprises & Discoveries
