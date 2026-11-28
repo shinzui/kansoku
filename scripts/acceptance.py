@@ -31,7 +31,7 @@ from custom_metrics_acceptance import verify_custom_metrics
 from admin_acceptance import verify_admin
 from beacon_acceptance import verify_beacon_browser
 from identity_browser_acceptance import verify_identity_browser
-from sdk_protocol_acceptance import verify_sdk_protocol
+from sdk_protocol_acceptance import verify_mcp_sdk, verify_sdk_protocol
 from session_contains_acceptance import verify_session_contains
 from enrichment_acceptance import ADDRESSES, verify_enrichment, verify_country_disabled
 from isolated_clickhouse import isolated_clickhouse, apply_migrations, free_port
@@ -210,6 +210,8 @@ def main():
         raise RuntimeError('Configured SDK lacks required governed trait acceptance')
     if sdk and not (sdk / 'scripts/beacon-browser.ts').is_file():
         raise RuntimeError('Configured SDK lacks required beacon browser acceptance')
+    if sdk and not (sdk / 'examples/mcp-server/probe.ts').is_file():
+        raise RuntimeError('Configured SDK lacks required MCP transport acceptance')
     consumer_keys=('KANSOKU_GROWTHBOOK_SOURCE','KANSOKU_GRAFANA_HOME','KANSOKU_GRAFANA_PLUGINS')
     consumers={key:os.environ[key] for key in consumer_keys if key in os.environ}
     if os.environ.get('KANSOKU_REQUIRE_CONSUMERS')=='1' and len(consumers)!=len(consumer_keys):
@@ -329,6 +331,9 @@ def main():
                                                     env=env, account='mp4_enrichment', erase_user=lambda user: erase_read_user(user, 'mcp'),
                                                     log=ROOT / (name + '.log'))
                                 (SAFE / 'mcp-contract.log').write_text('Required MCP ingest/eligibility scenario passed.\n')
+                                if sdk:
+                                    verify_mcp_sdk(base, credentials['enrichment_write'], 'mp4_enrichment', env, ROOT, sdk)
+                                    (SAFE / 'mcp-sdk.log').write_text('Required MCP SDK roundtrip passed.\n')
                                 verify_fixture_isolation(base, credentials['enrichment_write'], credentials['enrichment_service'], credentials['other_token'], env=env)
                             if sdk:
                                 # mori://shinzui/kansoku-ts (test/live/traits.test.ts; artifact-level URI pending).
@@ -353,6 +358,7 @@ def main():
                         assert all(address not in output for address in ADDRESSES), 'request country address leaked into logs/spans'
                     assert (SAFE / 'mcp-contract.log').is_file(), 'required MCP contract scenario did not run'
                     if sdk:
+                        assert (SAFE / 'mcp-sdk.log').is_file(), 'required MCP SDK scenario did not run'
                         verify_sdk_protocol(server,admin,env,ROOT / 'sdk-protocol',sdk,TOKENS)
                         verify_identity_browser(server,admin,env,ROOT / 'identity-browser',sdk,TOKENS)
                         (SAFE / 'identity-summary.log').write_text('Required SDK live: 10 cases; Chromium identity/handoff/bots: 8 cases; 0 skipped, passed.\n')

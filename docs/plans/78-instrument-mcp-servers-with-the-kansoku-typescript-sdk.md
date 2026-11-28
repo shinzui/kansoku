@@ -23,6 +23,11 @@ provenance:
       at: 2026-11-27T20:13:19Z
       mode: "update"
       note: "Apply review: required SDK env for acceptance, kansoku-js reuse boundary, size budgets"
+    - model: "gpt-6.2-sol"
+      harness: "codex-cli"
+      at: 2026-11-28T19:42:26Z
+      mode: "implement"
+      note: "Implement the Node adapter against the accepted ingest contract"
 ---
 
 # Instrument MCP servers with the Kansoku TypeScript SDK
@@ -42,7 +47,7 @@ An MCP server author can instrument a real TypeScript server, invoke a tool and 
 ## Progress
 
 
-- [ ] A packed Node adapter observes a real SDK dispatch and sends a conforming event with unchanged MCP behavior.
+- [x] 2026-11-28 — Packed ESM Node smoke, real SDK wire parity against the local receiver, and canonical observations from the packaged Kansoku writer passed.
 - [ ] The adapter, sample server and delivery checks pass over stdio and Streamable HTTP, including errors and unlinked calls.
 
 
@@ -59,6 +64,7 @@ An MCP server author can instrument a real TypeScript server, invoke a tool and 
 
 ## Outcomes & Retrospective
 
+The producer pins the accepted catalog at `b71eaf91d684dddbd38e2f0a863454d52a5ef940`. The focused packaged-service scenario verified two linked calls per transport, one failure on each, discovery, two unknown requests and one canonical call after retrying an acknowledged commit with identical bytes. Its private evidence is in `.dev/acceptance/cohort-bqcfsmt6`. Seven focused TypeScript tests covered terminal dispatch, concurrent sessions, reconnection, stateless attribution, partial acknowledgement, Retry-After, backpressure, and shutdown. The full SDK and coordinated packaged gates remain open.
 
 
 
