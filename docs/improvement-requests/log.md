@@ -1,5 +1,8 @@
 # Bundle Update Log
 
+## 2026-11-29
+* **Add**: Propose IR-23 from `mori://shinzui/madoguchi/plans/8-consume-the-owners-published-typescript-clients-through-a-runtime-bridge`: regenerate `kansoku-ts-client` from Kansoku's own OpenAPI document; 0.1.0 carries only the scaffold's widget operations.
+
 ## 2026-11-26
 * **Update**: IR-22 requests reproduce scoped residuals across comparable observation windows.
 
