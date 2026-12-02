@@ -620,6 +620,30 @@
             }
           ],
           "version": 1
+        },
+        {
+          "note": "Add optional publication and revision identifiers for grouping artifact views.",
+          "properties": [
+            {
+              "description": "Full URL of the viewed page.",
+              "name": "url",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": "Stable identifier of the viewed publication.",
+              "name": "publication",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "Stable identifier of the concrete viewed revision.",
+              "name": "revision",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "version": 2
         }
       ]
     },

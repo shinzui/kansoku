@@ -158,6 +158,14 @@ defaultRegistry =
         initialSchemaNote
         [plainProperty "url" PTString True "Full URL of the viewed page."],
       EventSchema
+        (EventName "page_view")
+        2
+        "Add optional publication and revision identifiers for grouping artifact views."
+        [ plainProperty "url" PTString True "Full URL of the viewed page.",
+          plainProperty "publication" PTString False "Stable identifier of the viewed publication.",
+          plainProperty "revision" PTString False "Stable identifier of the concrete viewed revision."
+        ],
+      EventSchema
         (EventName "session_start")
         1
         initialSchemaNote
