@@ -17,6 +17,11 @@ provenance:
       at: 2026-11-04T13:59:42Z
       mode: "update"
       note: "Use RustFS from the pinned nixpkgs as the realistic-gate object store, with garage as the recorded fallback, replacing MinIO at the owner's request."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-12-10T00:39:41Z
+      mode: "update"
+      note: "Create catalogs at DuckLake 1.1 by default with the DuckDB 2.0 line as consumer floor, superseding the 1.0 default; drop the DuckDB 1.5.5 floor proof"
 ---
 
 # Publish closed-day events to a DuckLake catalog with a data-product contract
@@ -85,7 +90,7 @@ publication through the snapshot change feed exactly as Kikan's mesh connector d
   writes a report; proposed figures are confirmed or re-based with reasons.
 - [ ] M7: The two-tier conformance gate passes: deterministic lake scenarios inside
   `just acceptance`, and `just lake-realistic-acceptance` with a PostgreSQL catalog, an owned
-  object-store emulator, the floor DuckDB release and the change-feed consumer proof, before
+  object-store emulator, the DuckLake 1.1 version check and the change-feed consumer proof, before
   and after an erasure and a retention job.
 - [ ] M8: ADR-25, the data-product contract, CAP-20, the new terms, the publishing guide and
   the configuration and operations guide sections exist and pass their profile checks; the
@@ -93,6 +98,19 @@ publication through the snapshot change feed exactly as Kikan's mesh connector d
 
 
 ## Surprises & Discoveries
+
+Revised on 2026-12-09, before implementation started:
+
+- The catalog is now created at DuckLake specification 1.1, the current format, and the
+  consumer floor is the DuckDB 2.0 line. The 2026-11-04 entry below that chose 1.0 for Kikan's
+  DuckDB 1.5.4 connector is superseded: that connector is not built yet and moves to DuckDB
+  2.0.x, DuckDB 1.5 is not an LTS line and ends support on 2027-03-01, and the first adopter,
+  the TAN data mesh (`mori://tan/tan-platform/masterplans/9-adopt-ducklake-for-the-tan-data-mesh-and-onboard-its-first-producers`),
+  pins format 1.1 on DuckDB 2.0.x for every writer and reader. DuckDB 2.0.1 shipped on
+  2026-11-20; recheck for the latest 2.0.x patch when recording the qualification matrix. The
+  nixpkgs DuckDB 1.5.5 is no longer used by this plan.
+
+Earlier findings:
 
 Planning-time findings on 2026-11-04, verified against the working tree and upstream:
 
@@ -121,6 +139,15 @@ Planning-time findings on 2026-11-04, verified against the working tree and upst
 
 ## Decision Log
 
+- Decision: Create DuckLake catalogs at specification version 1.1 by default, still
+  configurable through `KANSOKU_LAKE_DUCKLAKE_VERSION`, and name the DuckDB 2.0 line as the
+  consumer floor. This supersedes the 2026-11-04 decision below.
+  Rationale: nothing is implemented yet, so there is no 1.0 catalog to keep readable; the one
+  consumer that needed 1.0 is unbuilt and moves to DuckDB 2.0.x; DuckDB 1.5 ends support on
+  2027-03-01; migration from 1.0 to 1.1 is one-way, so starting at 1.0 only defers it; and the
+  TAN data mesh pins 1.1. An operator with DuckDB 1.5 consumers can still set the value to
+  `1.0`.
+  Date: 2026-12-09
 - Decision: Create DuckLake catalogs at specification version 1.0 by default, configurable
   through `KANSOKU_LAKE_DUCKLAKE_VERSION`, and prove the floor by attaching from DuckDB 1.5.x.
   Rationale: the only concrete mesh consumer today reads spec 1.0; nothing in this plan needs a
@@ -519,7 +546,7 @@ directory), `KANSOKU_LAKE_STAGING_DIR` (required; must be writable, created `070
 `KANSOKU_LAKE_DUCKDB_BINARY` (default `duckdb` on `PATH`), `KANSOKU_LAKE_DUCKDB_EXTENSIONS`
 (a directory for `extension_directories`; default unset means DuckDB's own cache),
 `KANSOKU_LAKE_DUCKDB_MEMORY_LIMIT` (default `1GB`), `KANSOKU_LAKE_DUCKDB_THREADS` (default 2),
-`KANSOKU_LAKE_DUCKLAKE_VERSION` (default `1.0`), `KANSOKU_LAKE_CLICKHOUSE_USER` and
+`KANSOKU_LAKE_DUCKLAKE_VERSION` (default `1.1`), `KANSOKU_LAKE_CLICKHOUSE_USER` and
 `KANSOKU_LAKE_CLICKHOUSE_PASSWORD` (default: the server identity), `KANSOKU_LAKE_SLICE_SECONDS`
 (default 900), `KANSOKU_LAKE_LOCK_HOLD_CEILING_SEC` (default 10), `KANSOKU_LAKE_CLOSE_GRACE_SEC`
 (default 3600), `KANSOKU_LAKE_BACKFILL_DAYS` (default 7). Object-store credentials are read from
@@ -590,7 +617,7 @@ configuration parsing, script rendering, slice arithmetic and journal state tran
 M3 passes when, against an owned PostgreSQL with migration 0008 applied, `kansoku-lake status
 --json` succeeds with `KANSOKU_LAKE_CATALOG=duckdb:<tmp>/lake.ducklake` and a local data path,
 and again with `KANSOKU_LAKE_CATALOG=postgres:...` pointing at a second database on the same
-owned PostgreSQL, reporting zero publications, the attached catalog's DuckLake version `1.0`,
+owned PostgreSQL, reporting zero publications, the attached catalog's DuckLake version `1.1`,
 the existence of `events_v1` with its partition keys, and no secret in `ps`-visible arguments.
 
 
@@ -687,9 +714,9 @@ platform containing `ducklake`, `postgres`, `sqlite`, `mysql`, `httpfs` and `azu
 fetched by URL and digest recorded in the matrix (the DuckDB extension repository serves
 `<version>/<platform>/<name>.duckdb_extension.gz`; confirm the exact layout the pinned
 release expects under `extension_directories` by installing one extension online once and
-copying its on-disk path into the matrix). Also pin the floor consumer: `pkgs.duckdb` 1.5.5
-from the pinned nixpkgs with its own `ducklake` extension binary, used only by M7. Expose
-both through `haskellProject.extraDevPackages`, export `KANSOKU_LAKE_DUCKDB_EXTENSIONS` in the
+copying its on-disk path into the matrix). The consumer floor is
+the DuckDB 2.0 line, so no second DuckDB is pinned. Expose
+the qualified CLI through `haskellProject.extraDevPackages`, export `KANSOKU_LAKE_DUCKDB_EXTENSIONS` in the
 shell hook, and add `kansoku-lake` plus the DuckDB runtime to `nix/kansoku-image.nix`
 contents with `KANSOKU_LAKE_DUCKDB_EXTENSIONS` in the image environment. Add a package output
 `kansoku-lake` and `duckdb-qualified` in `flake.module.nix`. If the selected writer links a
@@ -783,9 +810,9 @@ on a free loopback port with a private data directory and disposable access keys
 ClickHouse helper does, and make the harness fail with the S3 operation named when RustFS
 rejects one that DuckDB's `httpfs` needs: bucket creation, multipart upload, range `GET`,
 `ListObjectsV2` and `DELETE`. `garage` 1.3.1 from the same nixpkgs is the recorded fallback if
-that happens; swapping it is a Decision Log entry, not a silent change. This tier additionally attaches the catalog read-only from the floor release
-(DuckDB 1.5.5 with its DuckLake extension 1.0) and runs the lake recipe there, proving the
-version floor, and records an `s3://` data path round trip through DuckDB's `httpfs`. Google
+that happens; swapping it is a Decision Log entry, not a silent change. This tier additionally attaches the catalog read-only from an unmodified qualified DuckDB 2.0.x
+CLI in a fresh process, asserts that the catalog reports DuckLake version `1.1`, runs the lake
+recipe there, and records an `s3://` data path round trip through DuckDB's `httpfs`. Google
 Cloud Storage and Azure remain documented compatibility, not owned acceptance, and the guide
 says so.
 
@@ -803,7 +830,7 @@ profile's frontmatter (`type`, `title`, `description`, `docId`, `status: Accepte
 `timestamp`, `originatingPlan`). Its decision records: export-then-commit because no
 ClickHouse-native DuckLake catalog exists; a Kansoku-owned publisher with try-lock admission
 and a per-slice hold budget derived from ADR-17's thirty-second exclusive wait; Kansoku's own
-catalog and data path, created at DuckLake 1.0 with a named consumer floor; the closed-day
+catalog and data path, created at DuckLake 1.1 with the DuckDB 2.0 line as the named consumer floor; the closed-day
 dataset in the ADR-18 projection shape with string JSON; the publisher's bounded ClickHouse
 identity; vendor-neutral configuration; measured budgets as acceptance; and the exclusions the
 MasterPlan lists. State that EP-55 and EP-56 amend it. Run `okf log add` for the bundle,
@@ -814,7 +841,7 @@ identity and owner; Catalog and storage location (how to find it, never a deploy
 Datasets and schemas (`events_v1`, every column with type, nullability, meaning and source
 column; partitioning; uniqueness of account and event identifier); Evolution and
 compatibility policy (additive columns in place, a new major version is a new dataset name,
-DuckLake version floor); Freshness objective (closed days after grace; EP-55 adds the
+DuckLake specification 1.1, readable from DuckDB 2.0.0 or later); Freshness objective (closed days after grace; EP-55 adds the
 provisional tier); Classification and access policy (trusted single-tenant, account column is
 scope not authorization, read-only catalog role); Consumers (DuckDB CLI, mesh connectors
 through the change feed); Quality checks (the three-way recipe parity, uniqueness, snapshot
@@ -899,7 +926,7 @@ KANSOKU_LAKE_STAGING_DIR="$PWD/.dev/lake/staging" \
   "$(cabal list-bin kansoku-server:exe:kansoku-lake)" status --json
 ```
 
-Expected: three tables, and a JSON object with `"publications": 0`, `"ducklake_version": "1.0"`
+Expected: three tables, and a JSON object with `"publications": 0`, `"ducklake_version": "1.1"`
 and `"datasets": ["events_v1"]`.
 
 Publish and read a day (M4), after sending events for a day that has closed:
@@ -984,7 +1011,8 @@ Required acceptance for this plan, all against actual packaged executables in ow
    queue depth, index pruning, and index materialization duration.
 6. Packaging. The Linux image smoke test proves five executables, a 26-migration plan and
    offline extension loading; the developer shell offers the pinned DuckDB.
-7. Consumer floor. DuckDB 1.5.5 attaches the catalog read-only and runs the recipe.
+7. Consumer floor. An unmodified DuckDB 2.0.x CLI attaches the catalog read-only, reports
+   DuckLake version 1.1 and runs the recipe.
 8. Records. `just check` passes with the new ADR, capability, terms and guide; the contract
    document exists and is linked.
 
@@ -1022,7 +1050,7 @@ record the discrepancy rather than widening or guessing a hash.
 Libraries and runtimes whose choice matters: the vendored `ClickHaskell` `select` for
 block-streamed reads (`vendor/ClickHaskell/ClickHaskell.hs`); the Parquet writer selected in M1
 (`wireform-parquet` at an immutable commit, or `dataframe-parquet` 1.5.1.0, or the ClickHouse
-`file` table function); DuckDB 2.0.0 CLI with DuckLake extension 2.0 writing spec 1.0
+`file` table function); the latest DuckDB 2.0.x CLI with DuckLake extension 2.0 writing spec 1.1
 catalogs; DuckDB `postgres`, `sqlite`, `mysql`, `httpfs` and `azure` extensions pinned for
 offline loading; `optparse-applicative` 0.19.0.0 for the CLI; `prometheus-client` 1.1.2 for
 the registry; RustFS from the pinned nixpkgs for the realistic gate.

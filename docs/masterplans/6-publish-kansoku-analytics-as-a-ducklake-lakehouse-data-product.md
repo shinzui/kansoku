@@ -36,6 +36,11 @@ provenance:
       at: 2026-11-04T13:54:03Z
       mode: "update"
       note: "Author EP-54 at its reserved path; record the 2026-11-04 upstream findings (wireform-parquet unpublished, DuckDB 2.0.0 with DuckLake 1.1 released, DuckLake 1.0 catalog floor, nixpkgs DuckDB 1.5.5) and clarify that EP-54 records metric values while EP-55 serves the registry."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-12-10T00:39:41Z
+      mode: "update"
+      note: "Create catalogs at DuckLake 1.1 by default with the DuckDB 2.0 line as consumer floor, superseding the 1.0 default; drop the DuckDB 1.5.5 floor proof"
 ---
 
 # Publish Kansoku analytics as a DuckLake lakehouse data product
@@ -123,12 +128,13 @@ storage relations remains out of scope; they are not stable interfaces.
   `duckdb-simple`) is tested against DuckDB 1.5.0. The publisher drives the `duckdb` CLI as a
   subprocess first, as Kikan's fixture harness did, and adopts the FFI bindings only after a
   recorded compatibility proof against the pinned DuckDB 2.0 release.
-- **Consumer DuckDB versions.** Kikan's fixture harness and mesh connector run DuckDB 1.5.4
-  with that release's DuckLake extension, and other adopters attach with whatever DuckDB their
-  tooling ships. A catalog written by the pinned producer must stay attachable read-only from
-  the oldest consumer release the data-product contract names. EP-54 records that floor,
-  proves it in conformance by attaching from both the pinned DuckDB and the floor release, and
-  treats a DuckLake specification version that breaks the floor as a contract change.
+- **Consumer DuckDB versions.** Catalogs are created at DuckLake specification 1.1, the
+  current format, and the consumer floor the data-product contract names is the DuckDB 2.0
+  line; a DuckDB 1.5 client cannot attach a 1.1 catalog. Kikan's fixture harness ran DuckDB
+  1.5.4, and its unbuilt mesh connector moves to DuckDB 2.0.x. EP-54 records the floor, proves
+  it in conformance by attaching from an unmodified qualified DuckDB 2.0.x CLI, and treats a
+  DuckLake specification version that breaks the floor as a contract change. An operator who
+  must serve DuckDB 1.5 consumers can set `KANSOKU_LAKE_DUCKLAKE_VERSION` to `1.0`.
 - **Haskell Parquet writer.** `wireform-parquet`
   (<https://github.com/iand675/wireform-/tree/main/wireform-parquet>, BSD-3-Clause, GHC 9.10 or
   later) is the preferred writer for the staging files. Its owner reports it as release-grade
@@ -501,6 +507,13 @@ EP-57 remain to be authored once EP-54's interfaces are accepted.
 
 ## Surprises & Discoveries
 
+Revised on 2026-12-09, before any child started: catalogs are created at DuckLake
+specification 1.1 by default and the consumer floor is the DuckDB 2.0 line, superseding the two
+entries below that chose 1.0 and a DuckDB 1.5 floor for Kikan's connector. The reasons are in
+the Decision Log. Separately, the plan numbers 55 to 57 reserved in the registry for the later
+children were taken by unrelated plans in the meantime; the registry rows for those children
+need new numbers before they are authored.
+
 Planning-time findings on 2026-11-03, each with the child that must resolve it:
 
 - ClickHouse's data-lake catalog engine supports Glue, Unity, Hive Metastore, Iceberg REST and
@@ -584,6 +597,15 @@ Authoring-time findings for EP-54 on 2026-11-04, verified upstream:
   recorded fallback. (EP-54)
 
 ## Decision Log
+
+On 2026-12-09 create catalogs at DuckLake specification 1.1 by default and name the DuckDB 2.0
+line as the consumer floor, superseding the 1.0 default. Rationale: nothing is implemented, so
+no 1.0 catalog exists to keep readable; the only consumer that needed 1.0, Kikan's connector,
+is unbuilt and moves to DuckDB 2.0.x; DuckDB 1.5 is not an LTS line and ends support on
+2027-03-01; migration from 1.0 to 1.1 is one-way; and the TAN data mesh
+(`mori://tan/tan-platform/masterplans/9-adopt-ducklake-for-the-tan-data-mesh-and-onboard-its-first-producers`)
+pins 1.1 on DuckDB 2.0.x for every writer and reader. `KANSOKU_LAKE_DUCKLAKE_VERSION` stays
+configurable for operators with older consumers.
 
 On 2026-11-03 replace uncreated child IDs and paths with stable workstream names. Rationale:
 the initializer allocates ExecPlan IDs from existing files, so reserving absent files allowed
