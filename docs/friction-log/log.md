@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+* **Update**: FRIC-50 resolved: The same header now passes read-only checks after the allowlist correction.
+
+
+* **Addition**: FRIC-50 records blocked environment friction with https://docs.altinity.com/altinitycloud/administratorguide/acm-api-quickstart/: Backup authorization was unavailable on the release host
+
+
 * **Addition**: FRIC-49 records blocked environment friction with mori://tan/tan-app-infrastructure/packages/kansoku: No disposable operator installation or qualified release pair for rollout tests
 
 

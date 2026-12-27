@@ -65,11 +65,13 @@ The first transition from a legacy single pod and operations that require exclus
 - [ ] M6. Continuous requests through real Kubernetes routing pass during upgrade, rollback, a failed rollout and node drain, with exact eventual event counts.
 
 2026-12-27 handoff. M1–M3 passed on the packaged server. M4's local
-verification and the M5 rendering checks pass. The shared Pulumi program,
-separate qualification entry point and attempt journal are in
-`mori://tan/tan-app-infrastructure/packages/kansoku` at commit `962a062c`.
-No operator revision or Stack pin changed. M4–M6 still need owned installations,
-real image evidence and operator runs. The cluster recipe records traffic and
+verification and the M5 rendering checks pass. Staging and production each
+serve from two pods on the same coordinated image after successful online
+verification. See Outcomes for the limits of these checks. The shared Pulumi
+program, separate qualification entry point and
+attempt journal are in `mori://tan/tan-app-infrastructure/packages/kansoku`.
+M4–M6 still need disposable installations, distinct compatible images and
+operator runs. The cluster recipe records traffic and
 audits operator observations. It does not provision stores, submit revisions,
 delay backend registration or evict nodes. See FRIC-49 and the remaining steps
 under Outcomes.
@@ -153,6 +155,42 @@ buffering cases and 40 migration cases passed. The local buffering report is in
 `.dev/acceptance/plan81/buffering.json`. A single package was tested across a
 working-tree commit, so retain the existing published evidence. FRIC-48 was
 resolved by supplying owner-bound drain evidence to the buffering fixture.
+
+**First adoption, 2026-12-27.** The released Linux image for `257d136` has
+digest `sha256:69cd18ad9b4155721cc2cb58a02aa74380885768e1dc4d976012a402cbbef462`.
+Registry readback reproduced all three migration plans. PostgreSQL reached
+Kansoku 0018 and ClickHouse reached 0027 (266 direct steps, 263 replicated).
+Both installations completed maintenance with one server and Recreate.
+Each replacement accepted one scoped event and returned an authenticated
+count of one. Production had an interval with no available pod. The owner
+approved a one-release exception to use the next verified hourly backup
+before the production migration (FRIC-50). Future migrations retain the
+on-demand backup requirement. FRIC-50 in `docs/friction-log/` was resolved
+after the operator corrected the API allowlist and verified the backup listing.
+
+The operator ran new read-only Jobs at one replica. Both PostgreSQL checks
+reported 24 applied entries including six queue extension migrations, with no
+pending, unknown or damaged history. Both ClickHouse checks reported current
+history, observing one direct identity and two replicated identities. The
+next changes reused the completed Jobs and scaled staging first, then
+production. The reviewed configuration and accepted attempts are in
+`mori://tan/tan-app-infrastructure/packages/kansoku` at `1daae40c`.
+
+Each installation reached two available pods on separate nodes. Both load
+balancer readiness gates passed and both writers delivered. A scoped write
+to each pod returned 202 and both authenticated reads reported two events.
+A different account sent one public batch and one beacon. Both returned
+202 without rejections. Replaying the same payloads on individual pods
+left both counts at two. All temporary keys were revoked. One earlier
+single-pod staging test logged a transient topology exchange failure and
+recovered. Both new production pods reported zero insert failures, zero
+dead letters and empty queues at the last sample.
+
+Of 96 sampled production public preflights paired with internal readiness
+checks, 95 pairs passed. One preflight timed out before the Deployment
+changed. These sparse checks cannot establish uninterrupted ingestion.
+The release used the same digest throughout the scale-up and did not
+exercise a rollback, a failed rollout or node evacuation.
 
 **Remaining qualification.** Packaged online inspection passed on both
 topologies. The tests covered administrative contention, fenced and pending
