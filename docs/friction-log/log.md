@@ -1,5 +1,11 @@
 # Bundle Update Log
 
+## 2026-12-27
+
+* **Update**: FRIC-48 resolved: Both multi-process and buffering tests use the joined setup producer.
+
+* **Addition**: FRIC-48 records detour tooling friction with mori://shinzui/kansoku: Buffering fixture omitted required migration drain evidence
+
 ## 2026-11-28
 
 * **Update**: FRIC-47 accepted: Reproduced both failures on the pre-feature dashboard with fresh listeners and dependencies.

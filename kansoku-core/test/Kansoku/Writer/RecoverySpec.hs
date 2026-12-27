@@ -11,6 +11,7 @@ import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Effectful (IOE, liftIO, runEff)
 import Effectful.Concurrent (Concurrent, runConcurrent)
 import Kansoku.ClickHouse.Native (ConsistencyCategory (..), ConsistencyError (..))
+import Kansoku.Maintenance (WriterAdmission (..))
 import Kansoku.Observability (PipelineMetrics)
 import Kansoku.Writer.Recovery
 import Shibuya.Adapter (Adapter (..))
@@ -23,6 +24,19 @@ import Test.Hspec
 
 spec :: PipelineMetrics -> Spec
 spec metrics = describe "Kansoku.Writer.Recovery" $ do
+  it "renews the same busy batch without probing, parking or acknowledging early" $ do
+    recovery <- newWriterRecovery fast metrics (fail "unexpected storage probe")
+    attempts <- newIORef (0 :: Int)
+    renewals <- newIORef (0 :: Int)
+    let insert rows = do
+          rows `shouldBe` [42 :: Int]
+          readBreakerState recovery `shouldReturn` Closed
+          n <- atomicModifyIORef' attempts (\n -> (n + 1, n))
+          pure (if n < 3 then WriterBusy else WriterCompleted)
+    bounded (recoverWriterInsert recovery (modifyIORef' renewals (+ 1)) insert [42])
+    readIORef renewals `shouldReturn` 4
+    readBreakerState recovery `shouldReturn` Closed
+
   it "gates pulls before the source and retains the same batch through failed probes and reinsertion" $ do
     attempts <- newIORef ([] :: [[Int]])
     probes <- newIORef (0 :: Int)

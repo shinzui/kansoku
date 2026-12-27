@@ -24,6 +24,7 @@ import Kansoku.Observability
   ( PipelineMetrics,
     WriterHeartbeat,
     beatWriter,
+    beginWriterBatch,
   )
 import Kansoku.Prelude
 import Prometheus qualified
@@ -51,6 +52,7 @@ writerBatchHandler metrics heartbeat insertBatch _info messages = do
       bad = [(messageId, AckDeadLetter reason) | Left (messageId, reason) <- decoded]
       good = [event | Right event <- decoded]
   liftIO $ do
+    beginWriterBatch heartbeat
     Prometheus.incCounter (metrics ^. #writerBatchesTotal)
     unless (null bad) $
       void $

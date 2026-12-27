@@ -238,3 +238,15 @@ separately: visible raw writes block progress; denied/failed observations are
 unavailable rather than an empty process list. Valid external evidence supplies
 the drain authority in that case. Optional diagnostics use separate connections.
 `job-status` exposes `next_attempt` for producing fresh evidence after failure.
+
+## Drain a multi-pod installation
+
+Serialize maintenance and rollouts for the installation. Include every current,
+surging, terminating and previous-version client in the submitter inventory.
+Wait for admitted operations and independently confirm that native submissions
+and background changes have settled before issuing owner-bound evidence.
+PostgreSQL lock release alone cannot confirm ClickHouse completion. Keep the
+fence in place on uncertainty and resume the retained owner. A replacement
+rechecks the fence and applies current dispositions before each retry.
+Perform incompatible schema or legacy rollback operations only in a maintenance
+window with every incompatible writer stopped.

@@ -250,6 +250,7 @@ test-suite kansoku-core-test
     Kansoku.Users.HandlerSpec
     Kansoku.Users.QuerySpec
     Kansoku.Writer.BatchSpec
+    Kansoku.Writer.CoordinationSpec
     Kansoku.Writer.LifecycleSpec
     Kansoku.Writer.OutageSpec
     Kansoku.Writer.RecoverySpec

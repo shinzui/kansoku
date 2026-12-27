@@ -37,6 +37,11 @@ spec = describe "Kansoku.Health production checks" $ do
     later <- ready
     later `shouldNotBe` first
 
+  it "withdraws admission during drain while keeping liveness local" $ do
+    (live, ready) <- newProbeChecks (healthy & #acceptingTraffic .~ pure False)
+    ready >>= (`shouldSatisfy` named "draining")
+    live `shouldReturn` Healthy
+
   it "never evaluates storage or writer checks for admission" $ do
     let unavailable :: IO a
         unavailable = fail "admission evaluated a storage callback"
@@ -157,6 +162,7 @@ healthy :: ReadyProbe
 healthy =
   ReadyProbe
     { writerAlive = pure True,
+      acceptingTraffic = pure True,
       pgmqReachable = pure (Right ()),
       clickhouseReachable = pure True,
       topologyReady = pure Nothing,

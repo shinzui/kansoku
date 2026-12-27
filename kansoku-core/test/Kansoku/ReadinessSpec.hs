@@ -10,37 +10,37 @@ import Test.Hspec
 spec :: Spec
 spec = describe "Kansoku.Readiness.evaluatePipelineReadiness" $ do
   it "returns no pipeline failures without a queue sample" $
-    evaluatePipelineReadiness thresholds startedAt Nothing Nothing now
+    evaluatePipelineReadiness thresholds Nothing Nothing now
       `shouldBe` []
 
   it "ignores stale samples even when the backlog is large" $
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 1000 (addUTCTime (-31) now))) Nothing now
+    evaluatePipelineReadiness thresholds (Just (sampleAt 1000 (addUTCTime (-31) now))) Nothing now
       `shouldBe` []
 
   it "fires queue depth only above the configured limit" $ do
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 100 now)) (Just now) now
+    evaluatePipelineReadiness thresholds (Just (sampleAt 100 now)) (Just now) now
       `shouldBe` []
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 101 now)) (Just now) now
+    evaluatePipelineReadiness thresholds (Just (sampleAt 101 now)) (Just now) now
       `shouldBe` [QueueDepthExceeded {observed = 101, limit = 100}]
 
   it "does not report flush staleness for an empty queue" $
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 0 now)) Nothing now
+    evaluatePipelineReadiness thresholds (Just (sampleAt 0 now)) Nothing now
       `shouldBe` []
 
-  it "uses startup as the grace-period baseline before the first flush" $ do
-    evaluatePipelineReadiness thresholds (addUTCTime (-30) now) (Just (sampleAt 1 now)) Nothing now
+  it "ignores peer backlog and times only the local outstanding batch" $ do
+    evaluatePipelineReadiness thresholds (Just (sampleAt 1 now)) Nothing now
       `shouldBe` []
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 1 now)) Nothing now
-      `shouldBe` [neverFlushedFailure 1]
+    evaluatePipelineReadiness thresholds (Just (sampleAt 1 now)) (Just startedAt) now
+      `shouldBe` [blockedFailure 1]
 
-  it "accepts a recent last flush" $
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 1 now)) (Just (addUTCTime (-10) now)) now
+  it "allows a newly started batch" $
+    evaluatePipelineReadiness thresholds (Just (sampleAt 1 now)) (Just (addUTCTime (-10) now)) now
       `shouldBe` []
 
   it "returns depth and stale-flush failures together" $
-    evaluatePipelineReadiness thresholds startedAt (Just (sampleAt 101 now)) Nothing now
+    evaluatePipelineReadiness thresholds (Just (sampleAt 101 now)) (Just startedAt) now
       `shouldBe` [ QueueDepthExceeded {observed = 101, limit = 100},
-                   neverFlushedFailure 101
+                   blockedFailure 101
                  ]
 
 thresholds :: ReadyThresholds
@@ -65,10 +65,10 @@ sampleAt depth timestamp =
       sampledAt = timestamp
     }
 
-neverFlushedFailure :: Int64 -> ReadyCheckFailure
-neverFlushedFailure depth =
+blockedFailure :: Int64 -> ReadyCheckFailure
+blockedFailure depth =
   WriterFlushStale
-    { lastFlushAt = Nothing,
+    { waitingSince = startedAt,
       ageSeconds = 120,
       limitSeconds = 60,
       backlog = depth

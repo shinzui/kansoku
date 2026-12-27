@@ -116,7 +116,7 @@ PostgreSQL can accept events. Invalid configuration and queue provisioning still
 persistent maintenance fences still reject protected traffic with 503.
 
 `/health/pipeline` checks writer liveness, PGMQ, the observer's fresh topology result,
-writer breaker state, native query reachability, queue depth and successful-flush age.
+writer breaker state, native query reachability, queue depth and local outstanding batch age.
 Each slot has a 750 ms deadline and the complete endpoint has a 2 second deadline.
 It reports `clickhouse_topology_unchecked`, `clickhouse_topology_unavailable`,
 `clickhouse_topology_mismatch` or `clickhouse_topology_stale` when applicable.
@@ -161,8 +161,8 @@ metrics:
 - `kansoku_ingest_quarantine_cleanup_lag_seconds`
 
 Alert on sustained queue growth and oldest-message age, admission and pipeline failures, insert-failure or
-dead-letter increases, and a mismatch between accepted traffic and written-event rate. A drained
-queue resets the backlog-sensitive stale-flush pipeline condition, so monotonic counters are
+dead-letter increases, and a mismatch between accepted traffic and written-event rate. A completed
+batch resets the local stale-flush pipeline condition, so monotonic counters are
 important for historical alerting.
 
 Accepted counts include acknowledged equal retries after commit; newly queued counts include only
@@ -277,9 +277,11 @@ manual replay.
 
 ### Graceful shutdown
 
-Send SIGTERM or SIGINT. The supervisor cancels the server, writer, poller, and rejection-cleanup lifetimes and shuts
-down the trace provider. Stop accepting traffic before termination and allow the platform's grace
-period to complete. Producer-side Haskell clients still need their own `flush`/`close` handling.
+Allow routing to converge while the retiring pod still serves. SIGTERM or SIGINT
+withdraws readiness and closes the listening socket. Warp allows 30 seconds for admitted
+requests. Concurrently the writer allows 30 seconds for drain within 35 seconds total.
+Keep PostgreSQL, its proxy and the query pool available until both drains finish.
+Allow 60 seconds after the signal for shutdown including telemetry. Producer-side Haskell clients still need their own `flush`/`close` handling.
 
 ## Event identity and analytical replay
 
@@ -379,3 +381,36 @@ the Nix production executables. Missing prerequisites fail rather than skip.
 Private reports under `.dev/acceptance/` retain settings, UUIDs, job/fence and
 population observations. The local Docker proof does not qualify a managed
 production endpoint, Linux application client or automatic replica replacement.
+
+## Operate overlapping servers
+
+Use a maintenance window to replace a legacy writer with one coordinated pod.
+Verify both histories, ingestion and delivery before enabling overlap. Online
+checks run the candidate image in order.
+
+```bash
+kansoku-migrate verify --json
+kansoku-ch-migrate deployment-check --json
+```
+
+Require both exit codes to be zero and retain both reports. Pending migrations
+require separately scheduled maintenance. Keep releases serialized. Use a fresh
+attempt for every upgrade and rollback and retain online mode during scale-down.
+Only deploy pairs proven together with the same queue and migration contracts.
+During partial rollback include every live digest. Never introduce a third image
+or undo a Deployment outside the verification workflow.
+
+Two or more pods require spare capacity, zero unavailable, one surge, separate
+hosts where possible, and proof of backend readiness before old endpoints retire.
+The proposed 15-second minimum readiness, 30-second public drain, 90-second
+pre-stop delay and 150-second grace need qualification on the actual load balancer.
+A single pod uses Recreate. No uninterrupted rollout is claimed without the
+[Plan 81](../plans/81-support-multiple-kansoku-server-pods.md) routing tests.
+
+Sum request counters across pods. Take the maximum of duplicated queue gauges.
+Alert on missing scrapes, rising oldest age or depth, stalled local batches and
+sustained growth in `kansoku_writer_contention_total` and
+`kansoku_writer_contention_seconds_total`. Brief contention is expected.
+An idle writer stays healthy while a peer drains. A lost writer's messages become
+available after their leases expire, normally 60 seconds after the last renewal.
+ClickHouse outages can delay analytics while admission remains available.

@@ -1,5 +1,8 @@
 # Bundle Update Log
 
+## 2026-12-27
+* **Update**: Updated ADR-2 and ADR-22 for coordinated writers, concurrent drains and online history inspection.
+
 ## 2026-11-28
 
 * **Update**: ADR-28 records MCP read population, session and partial UTC day rules.

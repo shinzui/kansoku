@@ -7,6 +7,8 @@ module Kansoku.Observability
     WriterHeartbeat,
     newWriterHeartbeat,
     beatWriter,
+    beginWriterBatch,
+    writerBusySince,
     lastWriterBeat,
     QueueDepthSample (..),
     QueueDepthCell,
@@ -42,6 +44,8 @@ data PipelineMetrics = PipelineMetrics
     writerBatchesTotal :: !Prometheus.Counter,
     writerEventsWrittenTotal :: !Prometheus.Counter,
     writerBatchFlushSeconds :: !Prometheus.Histogram,
+    writerContentionTotal :: !Prometheus.Counter,
+    writerContentionSeconds :: !Prometheus.Counter,
     writerInsertFailuresTotal :: !Prometheus.Counter,
     writerDeadLettersTotal :: !Prometheus.Counter,
     writerBreakerState :: !Prometheus.Gauge,
@@ -82,6 +86,8 @@ registerPipelineMetrics = do
       Prometheus.histogram
         (Prometheus.Info "kansoku_writer_batch_flush_seconds" "Batch insert residence, including retained storage recovery.")
         Prometheus.defaultBuckets
+  writerContentionTotal <- Prometheus.register $ Prometheus.counter $ Prometheus.Info "kansoku_writer_contention_total" "Replicated batches deferred by a busy writer lock."
+  writerContentionSeconds <- Prometheus.register $ Prometheus.counter $ Prometheus.Info "kansoku_writer_contention_seconds_total" "Seconds spent waiting between writer lock attempts."
   writerInsertFailuresTotal <-
     Prometheus.register . Prometheus.counter $
       Prometheus.Info
@@ -124,6 +130,8 @@ registerPipelineMetrics = do
         writerBatchesTotal,
         writerEventsWrittenTotal,
         writerBatchFlushSeconds,
+        writerContentionTotal,
+        writerContentionSeconds,
         writerInsertFailuresTotal,
         writerDeadLettersTotal,
         writerBreakerState,
@@ -137,16 +145,25 @@ registerPipelineMetrics = do
         quarantineCleanupLagSeconds
       }
 
-newtype WriterHeartbeat = WriterHeartbeat (IORef (Maybe UTCTime))
+-- A processor runs one handler at a time. A retry stays inside that handler.
+data WriterHeartbeat = WriterHeartbeat (IORef (Maybe UTCTime)) (IORef (Maybe UTCTime))
 
 newWriterHeartbeat :: IO WriterHeartbeat
-newWriterHeartbeat = WriterHeartbeat <$> newIORef Nothing
+newWriterHeartbeat = WriterHeartbeat <$> newIORef Nothing <*> newIORef Nothing
+
+beginWriterBatch :: WriterHeartbeat -> IO ()
+beginWriterBatch (WriterHeartbeat _ busy) = getCurrentTime >>= writeIORef busy . Just
+
+writerBusySince :: WriterHeartbeat -> IO (Maybe UTCTime)
+writerBusySince (WriterHeartbeat _ busy) = readIORef busy
 
 beatWriter :: WriterHeartbeat -> IO ()
-beatWriter (WriterHeartbeat ref) = getCurrentTime >>= writeIORef ref . Just
+beatWriter (WriterHeartbeat ref busy) = do
+  getCurrentTime >>= writeIORef ref . Just
+  writeIORef busy Nothing
 
 lastWriterBeat :: WriterHeartbeat -> IO (Maybe UTCTime)
-lastWriterBeat (WriterHeartbeat ref) = readIORef ref
+lastWriterBeat (WriterHeartbeat ref _) = readIORef ref
 
 data QueueDepthSample = QueueDepthSample
   { sampleQueueLength :: !Int64,

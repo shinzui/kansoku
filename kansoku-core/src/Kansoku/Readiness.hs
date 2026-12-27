@@ -26,7 +26,7 @@ data ReadyCheckFailure
         limit :: !Int64
       }
   | WriterFlushStale
-      { lastFlushAt :: !(Maybe UTCTime),
+      { waitingSince :: !UTCTime,
         ageSeconds :: !Int,
         limitSeconds :: !Int,
         backlog :: !Int64
@@ -42,12 +42,11 @@ checkName = \case
 -- stale samples disable these checks; EP-10's pgmq check owns that dependency.
 evaluatePipelineReadiness ::
   ReadyThresholds ->
-  UTCTime ->
   Maybe QueueDepthSample ->
   Maybe UTCTime ->
   UTCTime ->
   [ReadyCheckFailure]
-evaluatePipelineReadiness thresholds startedAt maybeSample lastFlush now =
+evaluatePipelineReadiness thresholds maybeSample busySince now =
   case freshSample of
     Nothing -> []
     Just sample -> depthFailure sample <> flushFailure sample
@@ -66,16 +65,15 @@ evaluatePipelineReadiness thresholds startedAt maybeSample lastFlush now =
       ]
 
     flushFailure sample =
-      let baseline = fromMaybe startedAt lastFlush
-          age = ageSec baseline
-       in [ WriterFlushStale
-              { lastFlushAt = lastFlush,
-                ageSeconds = age,
-                limitSeconds = thresholds ^. #maxFlushAgeSec,
-                backlog = sample ^. #sampleQueueLength
-              }
-          | sample ^. #sampleQueueLength > 0,
-            age > thresholds ^. #maxFlushAgeSec
-          ]
+      [ WriterFlushStale
+          { waitingSince = baseline,
+            ageSeconds = age,
+            limitSeconds = thresholds ^. #maxFlushAgeSec,
+            backlog = sample ^. #sampleQueueLength
+          }
+      | Just baseline <- [busySince],
+        let age = ageSec baseline,
+        age > thresholds ^. #maxFlushAgeSec
+      ]
 
     ageSec timestamp = floor (diffUTCTime now timestamp)

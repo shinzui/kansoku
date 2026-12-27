@@ -75,6 +75,7 @@ class NativeProxy:
         self.seen = threading.Event()
         self.reply_marker = None
         self.client_marker = None
+        self.outage = threading.Event()
         self.client_hold = threading.Event()
         self.client_seen = threading.Event()
         self.dropped = threading.Event()
@@ -98,6 +99,8 @@ class NativeProxy:
                             owner.idle.set()
 
             def forward(self):
+                if owner.outage.is_set():
+                    return
                 with owner.lock:
                     port = owner.forced_port
                     if port is None:
@@ -110,7 +113,7 @@ class NativeProxy:
                         tail = b''
                         traced_insert = False
                         first_query = True
-                        while not owner.closed:
+                        while not owner.closed and not owner.outage.is_set():
                             ready, _, _ = select.select([self.request, upstream], [], [], .1)
                             for source in ready:
                                 if source is upstream and holding:
@@ -145,6 +148,8 @@ class NativeProxy:
                                         owner.client_seen.set()
                                         while owner.client_hold.is_set() and not owner.closed:
                                             owner.drop.wait(.05)
+                                        if owner.closed:
+                                            return
                                     if owner.reply_marker and owner.reply_marker in window:
                                         # The unique serialized row marker occurs only after
                                         # native sample negotiation, never in handshake/SQL.

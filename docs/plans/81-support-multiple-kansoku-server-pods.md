@@ -26,6 +26,11 @@ provenance:
       at: 2026-12-27T19:46:59Z
       mode: "update"
       note: "Bind ledger rows to replica IDs, define verified rollout attempts and isolated operator fixtures, and make contention, handoff and availability tests reproducible."
+    - model: "gpt-6.3-astra"
+      harness: "codex-cli"
+      at: 2026-12-27T20:07:07Z
+      mode: "implement"
+      note: "Implement and qualify coordinated batches, shutdown and online rollout checks."
   reviews:
     - model: "gpt-6.3-astra"
       harness: "codex-cli"
@@ -58,6 +63,15 @@ The first transition from a legacy single pod and operations that require exclus
 - [ ] M4. Fresh, read-only Jobs verify both migration histories on disposable installations, including every replica, and block unsafe releases without fencing traffic.
 - [ ] M5. Compatible old and new images serve together in both upgrade directions, with tested deployment settings for overlap and draining.
 - [ ] M6. Continuous requests through real Kubernetes routing pass during upgrade, rollback, a failed rollout and node drain, with exact eventual event counts.
+
+2026-12-27 handoff. Packaged smoke reproduced error 286 before coordination.
+Afterward the proxies saw one submission and three busy attempts with zero
+failures. Both replicas had four canonical IDs and four raw rows within 1.3
+seconds of release. Both native and Apple Container handoff cases passed,
+including a partial HTTP body released after writer exit. The deterministic
+suite exposed two stale page_view registry assertions, now aligned with v2.
+The full load, fault and online gates remain under evaluation. No owned
+rollout descriptors or qualified digest pair are present.
 
 ## Surprises & Discoveries
 

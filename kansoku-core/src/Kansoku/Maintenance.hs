@@ -5,6 +5,8 @@ module Kansoku.Maintenance
     newMaintenancePool,
     closeMaintenancePool,
     withTraffic,
+    WriterAdmission (..),
+    withWriterTraffic,
     rewriteQueuedEvents,
   )
 where
@@ -14,6 +16,7 @@ import Data.Aeson qualified as A
 import Data.Aeson.Types qualified as A
 import Data.Pool qualified as Pool
 import Database.PostgreSQL.LibPQ qualified as PQ
+import Kansoku.ClickHouse.Topology (Topology (..))
 import Kansoku.Exception (catchSynchronous, trySynchronous)
 import Kansoku.Ingest.QueuedEvent (QueuedEvent)
 import Kansoku.Postgres.Direct
@@ -61,6 +64,27 @@ withTraffic (MaintenancePool pool) action = mask $ \restore -> do
         Right (Just (A.Bool True)) -> Pool.putResource local connection
         _ -> destroy
       pure value
+
+data WriterAdmission = WriterBusy | WriterCompleted
+  deriving stock (Eq, Show)
+
+-- The shared lock and fence are checked on every attempt. Never wait for
+-- another writer while holding a pool slot or delaying maintenance. Any
+-- exception, including an uncertain unlock, makes withTraffic drop the session.
+withWriterTraffic :: MaintenancePool -> Topology -> (PQ.Connection -> IO ()) -> IO WriterAdmission
+withWriterTraffic pool topology action = withTraffic pool $ \connection ->
+  case topology of
+    Direct -> action connection >> pure WriterCompleted
+    Replicated {} -> mask $ \restore -> do
+      let lock sql = coordination $ timeout 500_000 (pg connection sql A.Null)
+      lock "SELECT to_jsonb(pg_try_advisory_lock(726401,3)) WHERE $1 IS NOT NULL" >>= \case
+        Just (A.Bool False) -> pure WriterBusy
+        Just (A.Bool True) -> do
+          restore (action connection)
+          released <- lock "SELECT to_jsonb(pg_advisory_unlock(726401,3)) WHERE $1 IS NOT NULL"
+          unless (released == Just (A.Bool True)) (throwIO MaintenanceUnavailable)
+          pure WriterCompleted
+        _ -> throwIO MaintenanceUnavailable
 
 -- | Re-evaluate persisted dispositions on EVERY insert attempt, including a
 -- pre-fence batch held by storage recovery. Policies contain IDs/flags, no saved signals.

@@ -6,6 +6,13 @@ kind: exec-plan
 created_at: 2026-07-15T21:30:34Z
 master_plan: "docs/masterplans/2-kansoku-production-hardening-review-fixes-and-portfolio-service-readiness.md"
 intention: intention_01kxr5jt2heyvt0n768ym9dwqd
+provenance:
+  revisions:
+    - model: "gpt-6.3-astra"
+      harness: "codex-cli"
+      at: 2026-12-27T20:12:30Z
+      mode: "implement"
+      note: "Record the multi-process delivery diagnostic and shutdown handoff."
 ---
 
 # Pipeline observability: queue depth, writer lag, and exported telemetry
@@ -1349,3 +1356,8 @@ writer ownership. Mori and exact-release source inspection identified both Click
 connection-lock failure and Shibuya's fourth-delivery auto-dead-letter boundary. The corrected live
 transcript stayed inside that retry budget and proved 503-to-200 recovery, all 500 rows written,
 queue/archive counts 0/0, and no Kansoku restart.
+
+Handoff, 2026-12-27. [Plan 81](81-support-multiple-kansoku-server-pods.md)
+supersedes startup-based flush age. The clock tracks the current local handler
+through contention and recovery. Shared depth and oldest age still expose a stalled
+fleet. Admission withdraws on signal and HTTP drains concurrently with the writer.

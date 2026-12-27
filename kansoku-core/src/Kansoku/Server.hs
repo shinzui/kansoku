@@ -21,6 +21,8 @@ module Kansoku.Server
   )
 where
 
+import Control.Concurrent.Async (withAsync)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (fromException, throwIO)
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Builder (toLazyByteString)
@@ -85,6 +87,7 @@ import Servant.Server.Generic (AsServerT)
 -- | Independent admission dependencies and delivery diagnostics.
 data ReadyProbe = ReadyProbe
   { writerAlive :: !(IO Bool),
+    acceptingTraffic :: !(IO Bool),
     pgmqReachable :: !(IO (Either Text ())),
     clickhouseReachable :: !(IO Bool),
     topologyReady :: !(IO (Maybe Text)),
@@ -179,7 +182,7 @@ newPipelineProbeChecks probe = do
   trackLive <- newFailureTracker
   trackReady <- newFailureTracker
   trackPipeline <- newFailureTracker
-  let admission = boundedCheck "pgmq_reachable" (isRight <$> (probe ^. #pgmqReachable))
+  let admission = sequenceChecks [boundedCheck "draining" (probe ^. #acceptingTraffic), boundedCheck "pgmq_reachable" (isRight <$> (probe ^. #pgmqReachable))]
       topology = withProbeTimeout 750_000 "clickhouse_topology_unavailable" $ safeCheck "clickhouse_topology_unavailable" $ do
         failed <- probe ^. #topologyReady
         maybe (pure Healthy) (\name -> Unhealthy name <$> getCurrentTime) failed
@@ -367,8 +370,14 @@ pgmqReady pool queueName = do
     Right _metrics -> Right ()
 
 -- | Read the configured port, log a startup line, and run Warp. This blocks.
-startServer :: (IOE :> es, Reader Config :> es, Log :> es) => Application -> Eff es ()
-startServer app = do
+startServer :: (IOE :> es, Reader Config :> es, Log :> es) => IO () -> Application -> Eff es ()
+startServer shutdown app = do
   port <- asks @Config (^. #serverPort)
   logInfo ("kansoku-server listening on port " <> Text.pack (show port) <> " (GET /health/live, GET /health/ready, GET /health/pipeline, GET /internal/metrics, GET /openapi.json, GET /v1/schemas, POST /v1/events, POST /v1/batch, POST /v1/beacon, GET /metrics/*)")
-  liftIO (Warp.run port app)
+  liftIO $ do
+    listener <- newEmptyMVar
+    let settings =
+          Warp.setInstallShutdownHandler (putMVar listener) $
+            Warp.setGracefulShutdownTimeout (Just 30) $
+              Warp.setPort port Warp.defaultSettings
+    withAsync (shutdown >> takeMVar listener >>= id) $ \_ -> Warp.runSettings settings app

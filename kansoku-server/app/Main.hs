@@ -1,7 +1,7 @@
 module Main (main) where
 
-import Control.Concurrent.Async (poll, race_, wait, withAsync)
-import Control.Concurrent.MVar (newEmptyMVar, readMVar, tryPutMVar)
+import Control.Concurrent.Async (concurrently_, poll, race_, wait, withAsync)
+import Control.Concurrent.MVar (isEmptyMVar, newEmptyMVar, readMVar, tryPutMVar)
 import Control.Exception (bracket)
 import Data.Generics.Labels ()
 import Data.Text qualified as Text
@@ -21,12 +21,12 @@ import Kansoku.Ingest.Quarantine (runQuarantineCleanup)
 import Kansoku.Ingest.Queue (eventsQueueName, provisionQueue)
 import Kansoku.Maintenance (closeMaintenancePool, newMaintenancePool)
 import Kansoku.Observability
-  ( lastWriterBeat,
-    newQueueDepthCell,
+  ( newQueueDepthCell,
     newWriterHeartbeat,
     readQueueDepth,
     registerPipelineMetrics,
     runQueueDepthPoller,
+    writerBusySince,
   )
 import Kansoku.Postgres (createPool)
 import Kansoku.Prelude
@@ -69,7 +69,6 @@ runServer = do
         provisionQueue pool queueName
         bracket (newQueryPoolWithLimits (clickHouseConfigFromConfig cfg) (cfg ^. #clickHouseQueryPoolSize) (metricsQueryLimitsFromConfig cfg)) closeQueryPool $ \queryPool ->
           bracket makeTelemetry shutdownTelemetry $ \telemetry -> do
-            startedAt <- getCurrentTime
             let tracer = telemetry ^. #tracer
             metrics <- registerPipelineMetrics
             heartbeat <- newWriterHeartbeat
@@ -105,6 +104,7 @@ runServer = do
                         let probe =
                               ReadyProbe
                                 { writerAlive = isNothing <$> poll writerAsync,
+                                  acceptingTraffic = isEmptyMVar shutdownVar,
                                   pgmqReachable = pgmqReady pool queueName,
                                   clickhouseReachable = queryReachable queryPool,
                                   topologyReady = do
@@ -113,7 +113,7 @@ runServer = do
                                   storageState = readBreakerState recovery,
                                   pipelineReady = do
                                     queueSample <- readQueueDepth queueDepth
-                                    lastFlush <- lastWriterBeat heartbeat
+                                    busySince <- writerBusySince heartbeat
                                     now <- getCurrentTime
                                     pure $
                                       evaluatePipelineReadiness
@@ -122,20 +122,21 @@ runServer = do
                                             maxFlushAgeSec = cfg ^. #readyMaxFlushAgeSec,
                                             sampleMaxAgeSec = 3 * (cfg ^. #queuePollIntervalSec)
                                           }
-                                        startedAt
                                         queueSample
-                                        lastFlush
+                                        busySince
                                         now
                                 }
                          in do
                               app <- kansokuApp maintenance metrics cfg probe pool queueName queryPool
                               race_ (runTopologyObserver (clickHouseConfigFromConfig cfg) observer) $
                                 race_ (runQuarantineCleanup cfg metrics) $
-                                  race_
-                                    (wait writerAsync)
-                                    ( race_
-                                        (wait pollerAsync)
-                                        (runApp cfg (startServer ((telemetry ^. #httpMiddleware) app)))
-                                    )
+                                  race_ (wait pollerAsync) $
+                                    concurrently_
+                                      (wait writerAsync >> hPutStrLn stderr "kansoku writer stopped")
+                                      ( do
+                                          runApp cfg (startServer (readMVar shutdownVar) ((telemetry ^. #httpMiddleware) app))
+                                          unexpected <- isEmptyMVar shutdownVar
+                                          when unexpected (fail "HTTP server stopped unexpectedly")
+                                      )
                     )
               )

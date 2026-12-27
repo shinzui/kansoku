@@ -5,7 +5,7 @@ description: Embed immutable native migration steps, bind administration to reta
 docId: ADR-22
 status: Accepted
 date: 2026-10-16
-timestamp: 2026-11-14T02:08:17Z
+timestamp: 2026-12-27T20:11:50Z
 generated:
   by: process:codex
   at: 2026-10-16T22:55:08Z
@@ -338,3 +338,17 @@ are executed by required packaged acceptance with a second app continuously
 active and the original server process unchanged. Separate rebuilt-server tests
 do not count as shared-server availability evidence. Nagare acceptance remains
 a separate owned-deployment gate.
+
+## Online deployment inspection
+
+A compatible release may verify the existing PostgreSQL and ClickHouse histories
+without taking the exclusive traffic lock. The ClickHouse checker owns administrator
+key (726401,2) on one dedicated backend and checks the clear fence and retained
+installation identity before and after inspection. Require initialized, current,
+resolved history under the compiled plan. In replicated mode read each full ordered
+ledger through the configured endpoint with serverUUID() in the row query, match
+the verifier's IDs and compare event contents across all expected replicas. A
+probe alone cannot attribute a later response. Any uncertainty blocks promotion.
+A successful check is a point-in-time observation. Serialize deployments with
+maintenance through rollout and repeat checks after interruption. Schema changes
+still use explicit fenced maintenance.

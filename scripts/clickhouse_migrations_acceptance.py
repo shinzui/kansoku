@@ -26,6 +26,7 @@ class FaultProxy:
     def __init__(self, endpoint):
         self.upstream = urllib.parse.urlsplit(endpoint)
         self.events = []
+        self.transform = None
         self.match = None
         self.hold = False
         self.release = threading.Event()
@@ -43,6 +44,8 @@ class FaultProxy:
                     connection.request('POST', self.path, body=body, headers={'Authorization': self.headers.get('Authorization', '')})
                     response = connection.getresponse()
                     payload = response.read()
+                    if owner.transform:
+                        payload = owner.transform(body, payload)
                     owner.events.append(dict(application=application, status=response.status))
                     drop = owner.match and all(part in body for part in (owner.match if isinstance(owner.match, tuple) else (owner.match,)))
                     if drop:
@@ -366,15 +369,28 @@ def verify(root, native, upgrade, pg_migrate, admin, server):
             h.env['KANSOKU_CH_MIGRATION_ENDPOINT'] = h.endpoint
         h.entry(['maintenance', 'reconcile'])
         h.finish()
-        cases += 5
+        online = {k:v for k,v in h.env.items() if k != 'KANSOKU_CH_MIGRATION_SESSION'}
+        def inspect(binary, verdict, env=online):
+            result = h.run([binary, 'deployment-check', '--json'], success=verdict == 'current', env=env)
+            report = json.loads(result.stdout)
+            assert report['schemaVersion'] == 1 and report['verdict'] == verdict, report
+            if verdict == 'current':
+                assert report['observedIds'] == [online['KANSOKU_CH_MIGRATION_SERVER_ID']]
+                assert report['ledger'] == online['KANSOKU_CH_MIGRATION_LEDGER_ID']
+        inspect(native, 'current')
+        inspect(upgrade, 'pending')
+        inspect(native, 'blocked', dict(online, KANSOKU_CH_MIGRATION_TARGET='kansoku/wrong'))
+        cases += 8
         # An appended native migration runs once through a distinct compiled CLI.
         h.begin()
+        inspect(native, 'blocked')
         h.up(binary=upgrade)
         assert h.sql('SELECT count() FROM analytics.__native_upgrade_probe').strip() == '1'
         h.up(binary=upgrade)
         assert h.sql('SELECT count() FROM analytics.__native_upgrade_probe').strip() == '1'
         h.finish(binary=upgrade)
-        cases += 1
+        inspect(upgrade, 'current')
+        cases += 3
     from diagnostic_session_upgrade import direct_case
     cases += direct_case(root / 'diagnostic-upgrade',native,upgrade,pg_migrate,admin,server,owned,FaultProxy)
     cases += refuse_legacy_case(root / 'refuse-legacy', native, upgrade, pg_migrate, admin)

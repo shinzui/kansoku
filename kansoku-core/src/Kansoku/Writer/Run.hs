@@ -19,17 +19,17 @@ import Effectful.Concurrent.Async qualified as Async
 import Effectful.Error.Static (runErrorNoCallStack)
 import Hasql.Pool qualified as Pool
 import Kansoku.ClickHouse
-  ( ClickHouseConfig,
+  ( ClickHouseConfig (..),
     closeWriterConnection,
     insertWriterEvents,
     newWriterConnection,
     openClickHouse,
   )
-import Kansoku.Maintenance (MaintenancePool, rewriteQueuedEvents, withTraffic)
+import Kansoku.Maintenance (MaintenancePool, rewriteQueuedEvents, withTraffic, withWriterTraffic)
 import Kansoku.Observability (PipelineMetrics, WriterHeartbeat)
 import Kansoku.Prelude
 import Kansoku.Writer.Batch (writerBatchHandler)
-import Kansoku.Writer.Recovery (WriterRecovery, defaultRecoveryPolicy, gateAdapter, newWriterRecovery, recoverInsert)
+import Kansoku.Writer.Recovery (WriterRecovery, defaultRecoveryPolicy, gateAdapter, newWriterRecovery, recoverWriterInsert)
 import OpenTelemetry.Trace.Core qualified as OTel
 import Pgmq qualified
 import Pgmq.Effectful (QueueName, runPgmqTraced)
@@ -76,7 +76,7 @@ runWriter ::
   IO () ->
   IO ()
 runWriter maintenance metrics heartbeat recovery pool tracer clickHouseConfig queueName visibilityTimeoutSec adapterBatchSize maxBatchSize maxLatencyMs waitForShutdown = bracket (newWriterConnection clickHouseConfig) closeWriterConnection $ \clickHouse -> do
-  let insertCurrent events = withTraffic maintenance $ \connection -> do
+  let insertCurrent events = withWriterTraffic maintenance (clickHouseTopology clickHouseConfig) $ \connection -> do
         current <- rewriteQueuedEvents connection events
         unless (null current) (insertWriterEvents clickHouse current)
   result <-
@@ -105,7 +105,7 @@ runWriter maintenance metrics heartbeat recovery pool tracer clickHouseConfig qu
               let processor =
                     mkBatchProcessor
                       (gateAdapter recovery adapter)
-                      (\info messages -> writerBatchHandler metrics heartbeat (recoverInsert recovery (renewBatch messages) insertCurrent) info messages)
+                      (\info messages -> writerBatchHandler metrics heartbeat (recoverWriterInsert recovery (renewBatch messages) insertCurrent) info messages)
                       ( defaultBatchConfig
                           { batchSize = maxBatchSize,
                             batchTimeout = latencySeconds,

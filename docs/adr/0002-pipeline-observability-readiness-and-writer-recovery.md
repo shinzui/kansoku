@@ -2,7 +2,7 @@
 type: Architecture Decision Record
 title: Pipeline observability, readiness, and writer recovery
 description: Add OpenTelemetry tracing, Prometheus pipeline metrics, ordered readiness checks, and logical writer-connection recovery for the PGMQ-to-ClickHouse pipeline.
-timestamp: 2026-11-13T16:34:00Z
+timestamp: 2026-12-27T20:11:50Z
 generated:
   by: human:kansoku-maintainers
   at: 2026-07-19T00:00:00Z
@@ -54,9 +54,10 @@ PGMQ, fresh successful topology observation, breaker state, native query reachab
 queue depth and successful-flush age. Storage outages and backlog cannot remove a pod
 from ingest service while its durable admission store works. The existing READY depth
 and age variable names remain compatible and control pipeline diagnostics.
-Flush age matters only while a fresh sample shows backlog; startup is the baseline
-until the first successful flush, an empty queue is healthy, and samples older than
-three poll intervals are ignored because the PGMQ check owns dependency reachability.
+The local flush clock starts when a batch handler starts and stops at success.
+A retry preserves that clock. An idle peer has no local flush deadline. Ignore samples
+older than three poll intervals. Shared queue depth and oldest age expose a fleet
+that has stopped pulling. On shutdown admission also checks the drain signal.
 
 The batch writer owns a logical `WriterConnection`, not a process-lifetime physical driver
 handle. It lazily opens and caches one ClickHouse connection, clears that cache whenever an
@@ -254,3 +255,20 @@ ping nor an observer snapshot authorizes an insert. Runtime mismatch parks valid
 without archiving or acknowledging it, preserving admission while operators repair the
 target or roll out corrected environment selectors. Query failures remain retryable 503.
 Full write admission and budgets are in [ADR-4](0004-queryable-event-properties-and-identity-resolved-projection.md).
+
+## Multiple server processes
+
+Each server consumes the same PGMQ queue. Serialize queue creation with transaction
+key (726401,4). A replicated batch tries session key (726401,3) inside its existing
+shared traffic scope, before rewriting or submitting. Direct storage skips this key.
+A busy consumer releases the scope, waits 25–100 ms with jitter and renews its leases
+on re-entry. Its storage breaker stays unchanged. Each retry rechecks dispositions.
+Failed unlock or cancellation discards the session. Lost sessions can leave native
+requests in flight, so retain serial all-replica quorum, logical replay protection
+and independent maintenance drain evidence. All writers to a replicated destination
+must share one PostgreSQL database and this protocol. The retained-message bound
+applies per process, including replacements.
+
+SIGTERM and SIGINT start concurrent HTTP and writer drains. Keep dependencies alive
+through both. The shutdown signal withdraws admission while liveness remains local.
+See [Plan 81](../plans/81-support-multiple-kansoku-server-pods.md) for qualification limits.

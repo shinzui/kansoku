@@ -17,7 +17,9 @@ def write_evidence(path, env, owner, procedure, *, servers=None, submitters=None
         # The bridge's native_ports/controller has already checked process or
         # Apple container identities. It supplies the exact fixture descriptor.
         assert owned_fixture.get('engine') in ('apple', 'nix')
-        assert len(owned_fixture['replicas']) == 2
+        assert len(owned_fixture['replicas']) == 2 or (
+            owned_fixture['engine'] == 'nix' and len(owned_fixture['nativePorts']) == len(owned_fixture['replicas']) == 1
+            and servers == [env['KANSOKU_CH_MIGRATION_SERVER_ID']])
         root = Path(owned_fixture['root']).resolve()
         assert root.is_dir()
     user = env.get('KANSOKU_CLICKHOUSE_USER', 'default')

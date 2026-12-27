@@ -4,6 +4,7 @@ module Kansoku.Admin.Coordination
   ( SessionIdentity (..),
     SessionTarget (..),
     beginSession,
+    withDeploymentInspection,
     withSessionLease,
     leaseAlive,
     finishSession,
@@ -59,6 +60,25 @@ administratorLock c = do
   pgScript c "SET statement_timeout='3s'"
   locked <- query c "SELECT to_jsonb(pg_try_advisory_lock(726401,2)) WHERE $1 IS NOT NULL" A.Null
   unless (locked == A.Bool True) (fail "another administrator is active")
+
+-- | Online inspection takes only administrator exclusion. The same backend
+-- must still own it and the last completed target must match on both sides.
+withDeploymentInspection :: Text -> Text -> SessionTarget -> Text -> IO a -> IO a
+withDeploymentInspection settings target server ledger action = withAdministrator settings $ \c -> do
+  administratorLock c
+  let inspect = do
+        result <-
+          query
+            c
+            ("SELECT to_jsonb(pg_backend_pid()) FROM kansoku.maintenance_fence f CROSS JOIN (SELECT * FROM kansoku.clickhouse_migration_sessions ORDER BY created_at DESC LIMIT 1) s WHERE f.singleton AND f.active_job IS NULL AND f.active_migration_session IS NULL AND s.completed_at IS NOT NULL AND s.pending_receipts='[]'::jsonb AND NOT EXISTS (SELECT 1 FROM kansoku.clickhouse_migration_sessions WHERE completed_at IS NULL) AND EXISTS (SELECT 1 FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND classid=726401 AND objid=2 AND objsubid=2 AND mode='ExclusiveLock' AND granted) AND " <> identityPredicate)
+            (parameters (SessionIdentity "" target server ledger))
+        when (result == A.Null) (fail "deployment inspection blocked")
+        pure result
+  backend <- inspect
+  value <- action
+  current <- inspect
+  unless (current == backend) (fail "administrator backend changed")
+  pure value
 
 trafficLock :: PQ.Connection -> IO ()
 trafficLock c = do

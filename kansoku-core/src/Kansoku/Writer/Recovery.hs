@@ -10,6 +10,7 @@ module Kansoku.Writer.Recovery
     readBreakerState,
     gateAdapter,
     recoverInsert,
+    recoverWriterInsert,
   )
 where
 
@@ -17,15 +18,19 @@ import ClickHaskell (ClientError (..))
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.STM (TVar, atomically, check, newTVarIO, readTVar, readTVarIO, writeTVar)
 import Control.Exception (Exception, SomeException, fromException, throwIO)
-import Control.Monad (unless, when)
+import Control.Monad (unless, void, when)
+import Crypto.Random (getRandomBytes)
+import Data.ByteString qualified as BS
 import Data.Generics.Labels ()
 import Data.Text qualified as Text
 import Effectful (IOE, liftIO, runEff, type (:>))
 import Effectful.Concurrent (Concurrent)
 import Effectful.Concurrent.Async qualified as Async
+import GHC.Clock (getMonotonicTime)
 import Kansoku.ClickHouse.Native (ConsistencyCategory (..), ConsistencyError (..))
 import Kansoku.Exception (trySynchronous)
 import Kansoku.Logging (logWarn, runLogStderr)
+import Kansoku.Maintenance (WriterAdmission (..))
 import Kansoku.Observability (PipelineMetrics)
 import Kansoku.Prelude (view)
 import Prometheus qualified as P
@@ -108,7 +113,10 @@ gateAdapter recovery adapter =
 -- A ping permits only another insert attempt: source pulls resume after that
 -- insert succeeds. Cancellation escapes all catches and closes native sockets.
 recoverInsert :: WriterRecovery -> IO () -> ([a] -> IO ()) -> [a] -> IO ()
-recoverInsert recovery renew insert events = attempt
+recoverInsert recovery renew insert = recoverWriterInsert recovery renew (fmap (const WriterCompleted) . insert)
+
+recoverWriterInsert :: WriterRecovery -> IO () -> ([a] -> IO WriterAdmission) -> [a] -> IO ()
+recoverWriterInsert recovery renew insert events = attempt
   where
     attempt = do
       renewSafely
@@ -116,7 +124,17 @@ recoverInsert recovery renew insert events = attempt
         finished <- timeout recovery.policy.insertTimeoutMicros (insert events)
         maybe (throwIO InsertTimedOut) pure finished
       case result of
-        Right () -> do
+        Right WriterBusy -> do
+          P.incCounter (view #writerContentionTotal recovery.metrics)
+          -- The next attempt renews the batch, rechecks the fence and reads
+          -- dispositions again. No pool connection survives this backoff.
+          jitter <- fromIntegral . BS.head <$> getRandomBytes 1
+          start <- getMonotonicTime
+          threadDelay (25_000 + jitter * 75_000 `div` 255)
+          end <- getMonotonicTime
+          void $ P.addCounter (view #writerContentionSeconds recovery.metrics) (end - start)
+          attempt
+        Right WriterCompleted -> do
           atomically $ writeTVar recovery.state Closed
           P.setGauge (view #writerBreakerState recovery.metrics) 0
         Left err -> do

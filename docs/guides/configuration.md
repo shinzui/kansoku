@@ -118,7 +118,7 @@ an access-control substitute; ingestion authentication remains mandatory.
 | --- | --- | --- |
 | `KANSOKU_INTERNAL_METRICS_ENABLED` | `true` | Serve Prometheus text at `/internal/metrics`; accepts `true`, `false`, `1`, or `0`. |
 | `KANSOKU_READY_MAX_QUEUE_DEPTH` | `100000` | Non-negative queue depth above which `/health/pipeline` fails; admission readiness is independent. |
-| `KANSOKU_READY_MAX_FLUSH_AGE_SEC` | `120` | Positive maximum successful-flush age with backlog for `/health/pipeline`. |
+| `KANSOKU_READY_MAX_FLUSH_AGE_SEC` | `120` | Maximum seconds an outstanding local batch may wait for `/health/pipeline`. |
 
 Queue samples older than three poll intervals do not drive the depth or flush-age failures;
 PostgreSQL reachability has its own readiness check. Disable the metrics route if it cannot be
@@ -214,3 +214,19 @@ run maintenance at startup. Preview and explicitly confirm the applied cutoff; s
 command for periodic advancement. Each confirmed run also applies the separate 180-day
 fingerprint cleanup. [Administration](administration.md) describes profiles, source payloads,
 permanent identities, failure fences and the diagnostic-retention boundary.
+
+## Multiple serving processes
+
+Share the writable PostgreSQL database, queue name, ClickHouse target and full
+replica inventory across every pod. Require session-preserving PostgreSQL access
+for advisory locks. Keep credential and ingestion settings identical. A rate and
+burst apply independently on each process. Two pods can admit twice either value.
+Apply an outer quota if a tenant needs a fixed fleet limit.
+
+Count serving, surge and still-terminating processes together. Each can use 20
+application and 20 maintenance PostgreSQL connections. Two serving pods plus
+one surge and one terminating pod need capacity for 160 pooled sessions plus
+diagnostic sessions, Jobs and operational headroom. Include each process's
+ClickHouse query pool, writer, topology observers and temporary recovery
+connections. With default batches the conservative retained bound is 11,003
+messages per process, or 33,009 for three concurrent processes.

@@ -181,8 +181,8 @@ spec = describe "Kansoku.Event" $ do
     it "finds seeded versions and reports them in ascending order" $ do
       lookupSchemaVersion (EventName "page_view") 1 defaultRegistry `shouldSatisfy` isJust
       latestSchema (EventName "page_view") defaultRegistry
-        `shouldBe` lookupSchemaVersion (EventName "page_view") 1 defaultRegistry
-      knownVersions (EventName "page_view") defaultRegistry `shouldBe` [1]
+        `shouldBe` lookupSchemaVersion (EventName "page_view") 2 defaultRegistry
+      knownVersions (EventName "page_view") defaultRegistry `shouldBe` [1, 2]
 
     it "returns Nothing for an unregistered name" $
       lookupVersions (EventName "no_such_event") defaultRegistry `shouldBe` Nothing
@@ -205,8 +205,8 @@ spec = describe "Kansoku.Event" $ do
       validateEvent pinned `shouldBe` Right pinned
 
     it "rejects an unknown version of a registered event and names known versions" $
-      validateEvent (expectedSample & #schemaVersion ?~ 2)
-        `shouldSatisfy` hasError (UnknownSchemaVersion (EventName "page_view") 2 [1])
+      validateEvent (expectedSample & #schemaVersion ?~ 3)
+        `shouldSatisfy` hasError (UnknownSchemaVersion (EventName "page_view") 3 [1, 2])
 
     it "rejects schema versions outside the UInt16 persistence range" $ do
       validateEvent (expectedSample & #schemaVersion ?~ 0)

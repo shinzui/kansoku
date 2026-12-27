@@ -1,5 +1,8 @@
 # Bundle Update Log
 
+## 2026-12-27
+* **Update**: Updated DOC-1, DOC-3 and DOC-9 for multi-pod capacity, maintenance and rollout checks.
+
 ## 2026-11-28
 
 * **Update**: DOC-10 explains MCP report populations, bounds, and session cursors.

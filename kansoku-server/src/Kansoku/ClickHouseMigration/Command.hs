@@ -29,6 +29,7 @@ import Kansoku.Admin.DrainEvidence qualified as Drain
 import Kansoku.ClickHouseMigration.Config qualified as Config
 import Kansoku.ClickHouseMigration.Coordinator (sessionEvents, verifySessions, withCoordinator)
 import Kansoku.ClickHouseMigration.Rebind qualified as Rebind
+import Kansoku.ClickHouseMigration.Recovery (compiledPlanDigest)
 import Kansoku.ClickHouseMigration.RecoveryGate qualified as Backup
 import Kansoku.ClickHouseMigration.Restored qualified as Restored
 import Kansoku.Exception (trySynchronous)
@@ -38,12 +39,12 @@ import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.IO (stderr)
 import System.IO.Error (ioeGetErrorString, isUserError)
 
-data ApplicationCommand = Native !Invocation | Begin !OutputFormat !T.TargetKey !AuditInput | Finish !OutputFormat !T.TargetKey !AuditInput | SessionStatus !OutputFormat | RecoveryContext !OutputFormat | RecoveryObservation !OutputFormat | RebindServer !OutputFormat !T.TargetKey !Text !Text !FilePath !FilePath !AuditInput | RestoredCopy !OutputFormat !Restored.Options | RestoredExpectations !OutputFormat | Reconcile !OutputFormat !T.TargetKey !AuditInput ![L.AppendReceipt]
+data ApplicationCommand = DeploymentCheck | Native !Invocation | Begin !OutputFormat !T.TargetKey !AuditInput | Finish !OutputFormat !T.TargetKey !AuditInput | SessionStatus !OutputFormat | RecoveryContext !OutputFormat | RecoveryObservation !OutputFormat | RebindServer !OutputFormat !T.TargetKey !Text !Text !FilePath !FilePath !AuditInput | RestoredCopy !OutputFormat !Restored.Options | RestoredExpectations !OutputFormat | Reconcile !OutputFormat !T.TargetKey !AuditInput ![L.AppendReceipt]
 
 -- The toolkit parser remains authoritative for its command syntax. The outer
 -- option binds quiescence to a specific persisted application session entry.
 parser :: O.Parser (Maybe Integer, Maybe FilePath, Maybe FilePath, ApplicationCommand)
-parser = (,,,) <$> optional (O.option O.auto (O.long "predecessor" <> O.metavar "ENTRY" <> O.help "Quiescence evidence applies to this exact session entry counter")) <*> optional (O.strOption (O.long "drain-evidence" <> O.metavar "FILE" <> O.help "Bounded portable operator drain attestation")) <*> optional (O.strOption (O.long "recovery-set" <> O.metavar "FILE" <> O.help "Complete pre-change recovery-set manifest")) <*> (Native <$> commandParser <|> maintenance <|> restored)
+parser = (,,,) <$> optional (O.option O.auto (O.long "predecessor" <> O.metavar "ENTRY" <> O.help "Quiescence evidence applies to this exact session entry counter")) <*> optional (O.strOption (O.long "drain-evidence" <> O.metavar "FILE" <> O.help "Bounded portable operator drain attestation")) <*> optional (O.strOption (O.long "recovery-set" <> O.metavar "FILE" <> O.help "Complete pre-change recovery-set manifest")) <*> (Native <$> commandParser <|> maintenance <|> restored <|> O.hsubparser (O.command "deployment-check" (O.info (O.flag' DeploymentCheck (O.long "json") <**> O.helper) (O.progDesc "Read-only currentness check without fencing traffic"))))
   where
     restored =
       O.hsubparser (O.command "verify-restored" (O.info (RestoredCopy <$> format <*> (Restored.Options <$> value "endpoint" <*> value "server" <*> value "original-target" <*> value "original-ledger" <*> value "application-database" <*> value "ledger-database" <*> value "expect-plan-sha256" <*> value "expected-definer" <*> optional (O.strOption (O.long "expected-policy" <> O.metavar "FILE"))) <**> O.helper) (O.progDesc "Inspect explicit scratch namespaces read-only; never authorize live mutation")))
@@ -68,6 +69,31 @@ parser = (,,,) <$> optional (O.option O.auto (O.long "predecessor" <> O.metavar 
     upper c = if c >= 'a' && c <= 'z' then toEnum (fromEnum c - 32) else c
     audit required = AuditInput <$> value "actor" <*> value "reason" <*> (if required then some (value "evidence") else many (value "evidence"))
 
+deploymentCheck :: MigrationPlan -> IO ()
+deploymentCheck plan = do
+  config <- Config.loadConfig
+  settings <- maybe (fail "missing PostgreSQL") pure (Config.postgres config)
+  let target = T.targetKeyText (Config.target config)
+      ledger = T.ledgerIdText (Config.ledger config)
+      topology :: Text
+      topology = case Config.topology config of T.DirectServer _ -> "direct"; T.ReplicatedCluster {} -> "replicated"
+      inspect = C.withDeploymentInspection settings target (Config.sessionTarget config) ledger $ do
+        unless (Config.session config == Nothing) (fail "online mode cannot own a session")
+        verified <- I.verify I.Observe (Config.nativeConfig config False) (I.verifyOptions True) plan
+        case verified of
+          Right (R.VerificationReport (R.InspectionReport (R.HistoryReport _ _ (R.LedgerInitializedAt lid) _ _ events _ False) _ []) True)
+            | lid == Config.ledger config -> do
+                observed <- Config.checkReplicaHistories config events
+                pure ("current" :: Text, observed)
+          Left (R.InspectionFailure R.VerificationNotCurrent (Just (R.HistoryReport _ _ (R.LedgerInitializedAt lid) _ _ _ _ False)) [])
+            | lid == Config.ledger config -> pure ("pending", [])
+          Left (R.InspectionFailure (R.IncompatibleHistory _) _ _) -> pure ("incompatible", [])
+          _ -> pure ("blocked", [])
+  result <- trySynchronous inspect
+  let (verdict, observed) = either (const ("blocked", [])) id result
+  LBS.putStrLn $ A.encode $ A.object ["schemaVersion" A..= (1 :: Int), "target" A..= target, "topology" A..= topology, "ledger" A..= ledger, "observedIds" A..= observed, "planSha256" A..= compiledPlanDigest plan, "verdict" A..= verdict]
+  unless (verdict == "current") exitFailure
+
 mainWith :: (T.TargetTopology -> [String] -> ([String], Either PlanError MigrationPlan)) -> IO ()
 mainWith choose = do
   result <- trySynchronous (run choose)
@@ -76,9 +102,12 @@ mainWith choose = do
     Left exception -> case fromException exception of
       Just code -> exitWith code
       Nothing -> do
-        case fromException exception :: Maybe IOException of
-          Just refusal | isUserError refusal -> Text.hPutStrLn stderr (Text.pack (ioeGetErrorString refusal))
-          _ -> Text.hPutStrLn stderr "ClickHouse administration failed; any persisted fence remains active. Check target configuration, session ownership and predecessor evidence; use status/history for native diagnostics."
+        args <- getArgs
+        if args == ["deployment-check", "--json"]
+          then LBS.putStrLn "{\"schemaVersion\":1,\"verdict\":\"blocked\"}"
+          else case fromException exception :: Maybe IOException of
+            Just refusal | isUserError refusal -> Text.hPutStrLn stderr (Text.pack (ioeGetErrorString refusal))
+            _ -> Text.hPutStrLn stderr "ClickHouse administration failed; any persisted fence remains active. Check target configuration, session ownership and predecessor evidence; use status/history for native diagnostics."
         exitFailure
 
 run :: (T.TargetTopology -> [String] -> ([String], Either PlanError MigrationPlan)) -> IO ()
@@ -102,6 +131,8 @@ run choose = do
   unless (selectedArgs == args) (fail "Topology-dependent migration argument rewriting is unsupported")
   plan <- either (const (fail "Invalid compiled migration plan")) pure compiled
   case parsed of
+    (Nothing, Nothing, Nothing, DeploymentCheck) -> deploymentCheck plan
+    (_, _, _, DeploymentCheck) -> fail "No maintenance arguments allowed"
     (_, _, recoveryFile, RestoredCopy format options) -> do
       (report, passed) <- Restored.inspect options plan recoveryFile
       renderMaintenance format "verify-restored" report

@@ -17,6 +17,7 @@ import urllib.request
 import uuid
 
 from native_clickhouse_fixture import fixture, IMAGE, VERSION
+from drain_evidence_fixture import write_evidence
 from isolated_clickhouse import free_port
 from isolated_postgres import isolated_postgres
 from replicated_clickhouse import NativeProxy
@@ -36,13 +37,15 @@ def eventually(check, label, seconds=60):
     raise AssertionError(f'{label} exceeded {seconds}s ({last})')
 
 
-def http(base, path, payload=None, key=None):
+def http(base, path, payload=None, key=None, *, bearer=None, timeout=3):
     headers = {'Content-Type': 'application/json'}
     if key:
         headers['X-Api-Key'] = key
+    if bearer:
+        headers['Authorization'] = 'Bearer ' + bearer
     request = urllib.request.Request(base + path, data=None if payload is None else json.dumps(payload).encode(), headers=headers)
     try:
-        response = urllib.request.urlopen(request, timeout=3)
+        response = urllib.request.urlopen(request, timeout=timeout)
     except urllib.error.HTTPError as error:
         response = error
     with response:
@@ -126,7 +129,16 @@ class Case:
             env.update(KANSOKU_CH_MIGRATION_CLUSTER='fixture', KANSOKU_CH_MIGRATION_REPLICA_IDS=','.join(ids))
         cli = self.binaries['kansoku-ch-migrate']
         def invoke(arguments):
-            return json.loads(self.run([cli, *arguments, '--json'], env))
+            selected = env
+            if '--predecessor' in arguments:
+                path = self.root / ('drain-' + uuid.uuid4().hex + '.private')
+                selected = write_evidence(
+                    path, env, dict(kind='migration-session', id=env['KANSOKU_CH_MIGRATION_SESSION'],
+                                    predecessor=int(arguments[arguments.index('--predecessor') + 1])),
+                    'Fresh owned stores, no runtime clients or schedules, synchronous setup commands joined.',
+                    servers=ids, owned_fixture=data)
+                arguments = ['--drain-evidence', str(path), *arguments]
+            return json.loads(self.run([cli, *arguments, '--json'], selected))
         begun = invoke(['maintenance', 'begin', '--expect-target', env['KANSOKU_CH_MIGRATION_TARGET'], '--actor', 'owned buffering proof', '--reason', 'Plan 72'])
         env['KANSOKU_CH_MIGRATION_SESSION'] = begun['result']['id']
         evidence = ['--expect-target', env['KANSOKU_CH_MIGRATION_TARGET'], '--actor', 'owned buffering proof', '--reason', 'fresh owned stores and completed synchronous clients', '--quiescent', '--evidence', str(self.root)]

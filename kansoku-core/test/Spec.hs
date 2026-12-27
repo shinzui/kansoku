@@ -62,6 +62,7 @@ import Kansoku.RequestLogSpec qualified
 import Kansoku.Users.HandlerSpec qualified
 import Kansoku.Users.QuerySpec qualified
 import Kansoku.Writer.BatchSpec qualified
+import Kansoku.Writer.CoordinationSpec qualified
 import Kansoku.Writer.LifecycleSpec qualified
 import Kansoku.Writer.OutageSpec qualified
 import Kansoku.Writer.RecoverySpec qualified
@@ -149,4 +150,5 @@ normalTests = hspec $ do
   Kansoku.HttpTelemetrySpec.spec
   Kansoku.Writer.BatchSpec.spec metrics
   Kansoku.Writer.LifecycleSpec.spec metrics
+  Kansoku.Writer.CoordinationSpec.spec
   Kansoku.Writer.RecoverySpec.spec metrics

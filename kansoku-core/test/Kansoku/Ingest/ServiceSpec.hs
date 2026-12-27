@@ -1,7 +1,7 @@
 module Kansoku.Ingest.ServiceSpec (spec) where
 
 import Control.Concurrent (threadDelay)
-import Control.Concurrent.Async (async, cancel, waitCatch, withAsync)
+import Control.Concurrent.Async (async, cancel, concurrently, waitCatch, withAsync)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (bracket, bracket_)
 import Data.Aeson qualified as Aeson
@@ -110,6 +110,8 @@ spec metrics = describe "Kansoku.Ingest.Service" $ do
     counter (metrics ^. #ingestEventsTotal) ("accepted", "single") `shouldReturn` beforeFailure
     -- Startup catches up expiry and the account cap automatically.
     Pool.use pool (Session.script "UPDATE kansoku.ingest_rejections SET received_at = now() - interval '30 days' WHERE transport = 'batch'") `shouldReturn` Right ()
+    concurrently (cleanupQuarantine enabled) (cleanupQuarantine enabled) `shouldReturn` (Right (), Right ())
+    countRows pool `shouldReturn` 2
     worker <- async (runQuarantineCleanup enabled metrics)
     cleanupResult <- timeout 2_000_000 (waitUntilCapped pool)
     cancel worker

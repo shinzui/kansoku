@@ -15,6 +15,7 @@ module Kansoku.ClickHouseMigration.Config
     nativeConfig,
     ensureFreshInitialization,
     sessionBarrier,
+    checkReplicaHistories,
   )
 where
 
@@ -250,3 +251,63 @@ sessionBarrier c proof = bracket (H.newManager (H.managerSetProxy H.noProxy tlsM
         pure ()
   result <- timeout 35000000 (observe expected 64)
   case result of Just () -> pure (); Nothing -> fail "Session replica verification deadline expired; fence retained"
+
+-- | Obtain identity and ordered history in the same SELECT. The verifier's
+-- probe may have used a different connection. Read to EOF even after the
+-- expected number of rows, rejecting both extra rows and partial lines.
+checkReplicaHistories :: Config -> [R.HistoryEvent] -> IO [Text]
+checkReplicaHistories c events = do
+  unless (not (null events)) refuse
+  case topology c of
+    T.DirectServer sid -> pure [T.serverIdText sid]
+    T.ReplicatedCluster _ ids -> do
+      let expected = Set.fromList (map T.serverIdText (NE.toList ids))
+          observe manager remaining missing reference
+            | Set.null missing = pure (Set.toAscList expected)
+            | remaining == (0 :: Int) = refuse
+            | otherwise = do
+                (sid, rows) <- readLedger manager
+                unless (Set.member sid expected && maybe True (== rows) reference) refuse
+                observe manager (remaining - 1) (Set.delete sid missing) (Just rows)
+      bracket (H.newManager (H.managerSetProxy H.noProxy tlsManagerSettings {H.managerIdleConnectionCount = 0, H.managerRetryableException = const False})) H.closeManager $ \manager ->
+        timeout 35_000_000 (observe manager 64 expected Nothing) >>= maybe refuse pure
+  where
+    refuse :: IO a
+    refuse = fail "Replica ledger coverage incomplete or inconsistent"
+    readLedger manager = do
+      initial <- H.parseRequest (Text.unpack (T.endpointText (endpoint c)))
+      let settings = [("wait_end_of_query", "1"), ("max_result_rows", "0"), ("max_result_bytes", "0"), ("result_overflow_mode", "throw"), ("read_overflow_mode", "throw"), ("select_sequential_consistency", "0")]
+          request =
+            H.applyBasicAuth
+              (Encoding.encodeUtf8 (username c))
+              (Encoding.encodeUtf8 (password c))
+              initial
+                { H.method = "POST",
+                  H.redirectCount = 0,
+                  H.queryString = renderQuery True [(k, Just v) | (k, v) <- settings],
+                  H.requestHeaders = [("Accept-Encoding", "identity"), ("Connection", "close")],
+                  H.responseTimeout = H.responseTimeoutMicro 30000000,
+                  H.requestBody = H.RequestBodyBS "SELECT toString(serverUUID()) AS replica_id,toString(sequence) AS seq,toString(event_id) AS eid,toString(ledger_id) AS lid,event FROM kansoku_migration_ledger.events ORDER BY sequence,event_id FORMAT JSONEachRow"
+                }
+      H.withResponse request manager $ \response -> do
+        unless (statusCode (H.responseStatus response) == 200) refuse
+        consume (H.responseBody response) BS.empty Nothing events []
+    consume body bytes sid pending rows = case BS.elemIndex 10 bytes of
+      Nothing -> do
+        next <- H.brRead body
+        if BS.null next
+          then case (BS.null bytes, sid, pending) of
+            (True, Just server, []) -> pure (server, rows)
+            _ -> refuse
+          else consume body (bytes <> next) sid pending rows
+      Just n -> case (A.decodeStrict' (BS.take n bytes), pending) of
+        (Just (A.Object row), R.HistoryEvent seqNo eid lid _ _ _ _ _ _ _ : rest) -> do
+          let field name = case KM.lookup name row of Just (A.String value) -> pure value; _ -> refuse
+          server <- field "replica_id"
+          sequenceText <- field "seq"
+          eventId <- field "eid"
+          ledgerId <- field "lid"
+          event <- field "event"
+          unless (maybe True (== server) sid && sequenceText == Text.pack (show seqNo) && eid == eventId && ledgerId == T.ledgerIdText lid && lid == ledger c && not (Text.null event)) refuse
+          consume body (BS.drop (n + 1) bytes) (Just server) rest (event : rows)
+        _ -> refuse

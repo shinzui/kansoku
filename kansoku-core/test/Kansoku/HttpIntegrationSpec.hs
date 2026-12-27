@@ -63,6 +63,7 @@ spec = describe "Kansoku property metrics HTTP integration" $ do
                 readyProbe =
                   ReadyProbe
                     { writerAlive = pure True,
+                      acceptingTraffic = pure True,
                       pgmqReachable = pure (Right ()),
                       clickhouseReachable = pure True,
                       topologyReady = pure Nothing,

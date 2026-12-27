@@ -258,3 +258,8 @@ analyses-acceptance: build-with-tests
 [positional-arguments]
 ch-buffering-acceptance *args:
     python3 scripts/clickhouse_buffering_acceptance.py --packaged "$@"
+
+# Two or more packaged processes against disposable PostgreSQL and ClickHouse.
+[positional-arguments]
+multi-pod-acceptance *args:
+    python3 scripts/multi_pod_acceptance.py "$@"
