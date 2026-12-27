@@ -57,23 +57,38 @@ The first transition from a legacy single pod and operations that require exclus
 
 ## Progress
 
-- [ ] M1. Two packaged servers consume the same queue and serialize replicated inserts without parking on ordinary contention.
-- [ ] M2. Health distinguishes idle consumers from stalled delivery and either pod can shut down while a peer continues serving.
-- [ ] M3. Crash, connection loss, replay, storage outage and maintenance tests pass against both supported ClickHouse configurations.
+- [x] (2026-12-27) M1. Two packaged servers consume the same queue and serialize replicated inserts without parking on ordinary contention.
+- [x] (2026-12-27) M2. Health distinguishes idle consumers from stalled delivery and either pod can shut down while a peer continues serving.
+- [x] (2026-12-27) M3. Crash, connection loss, replay, storage outage and maintenance tests pass against both supported ClickHouse configurations.
 - [ ] M4. Fresh, read-only Jobs verify both migration histories on disposable installations, including every replica, and block unsafe releases without fencing traffic.
 - [ ] M5. Compatible old and new images serve together in both upgrade directions, with tested deployment settings for overlap and draining.
 - [ ] M6. Continuous requests through real Kubernetes routing pass during upgrade, rollback, a failed rollout and node drain, with exact eventual event counts.
 
-2026-12-27 handoff. Packaged smoke reproduced error 286 before coordination.
-Afterward the proxies saw one submission and three busy attempts with zero
-failures. Both replicas had four canonical IDs and four raw rows within 1.3
-seconds of release. Both native and Apple Container handoff cases passed,
-including a partial HTTP body released after writer exit. The deterministic
-suite exposed two stale page_view registry assertions, now aligned with v2.
-The full load, fault and online gates remain under evaluation. No owned
-rollout descriptors or qualified digest pair are present.
+2026-12-27 handoff. M1–M3 passed on the packaged server. M4's local
+verification and the M5 rendering checks pass. The shared Pulumi program,
+separate qualification entry point and attempt journal are in
+`mori://tan/tan-app-infrastructure/packages/kansoku` at commit `962a062c`.
+No operator revision or Stack pin changed. M4–M6 still need owned installations,
+real image evidence and operator runs. The cluster recipe records traffic and
+audits operator observations. It does not provision stores, submit revisions,
+delay backend registration or evict nodes. See FRIC-49 and the remaining steps
+under Outcomes.
 
 ## Surprises & Discoveries
+
+**2026-12-27 — The admin client also needs replica coverage.** An early
+retention test connected the administrator to the first native port. Both
+fixtures refused the job with only one observed UUID and preserved the fence.
+A separate round-robin native proxy allowed the job to check both replicas.
+A second retention test must submit a row newer than the previous cutoff but
+older than the next one, or it never exercises a pending insert.
+
+**2026-12-27 — The shared installation has traffic.** Read-only production
+samples on the shared cluster showed one ready Recreate pod and a writer
+counter increasing from 140,203 to 140,208. The samples do not establish
+producer identity. Never run fault injection there. The shared tenant library
+also reserves existing Atomic databases for staging. Direct qualification
+needs an independent supported allocation (FRIC-49).
 
 **2026-12-27 — The overlap problem occurs at the table.** In disposable two-replica tests on native ClickHouse 26.8.28.14 and Apple Container Altinity 26.3.60.10002, stopping fetches on the second replica held an insert open on the first. With quorum two and serial inserts, an overlapping insert on the other replica failed with code 286 (`UNSATISFIED_QUORUM_FOR_PREVIOUS_WRITE`). With parallel quorum enabled, both succeeded. These were independent HTTP clients without the Haskell driver.
 
@@ -104,6 +119,58 @@ Canonical counts   replica 1 = 2        replica 2 = 2
 **2026-12-27 — Separate release attempts from replica count.** Select online verification explicitly and keep it selected when scaling back to one. Otherwise a scale operation could recreate the mutating Jobs. Use a new attempt for each promotion or rollback, with separate evidence for every attempt. Reuse the same deployment code on isolated infrastructure so rejection and recovery can be tested without touching shared stacks.
 
 ## Outcomes & Retrospective
+
+**2026-12-27 — Packaged delivery.** Baseline `533b50a` reproduced native 286,
+one submission per process and one parked writer. With coordination only the
+holder submitted during the pause. Three contention retries incurred zero
+storage failures. All four raw and canonical events were present on both
+replicas within 1.3 seconds of release.
+
+Five minutes at 50 events per second per installation gave these observations.
+The queue samples are at one-minute boundaries. Submission counts and peak
+leases for the last row include a separate burst of 24,000 events.
+
+| Processes | Queue depth | Native submissions by process | Peak leased | Drain seconds |
+| --- | --- | --- | ---: | ---: |
+| 1 | 546, 537, 529, 521, 512 | 31 | 552 | 11.01 |
+| 2 | 545, 534, 526, 517, 508 | 30, 31 | 548 | 11.20 |
+| 3 | 524, 517, 509, 552, 434 | 32, 33, 32 | 24,000 | 10.85 steady, 13.06 burst |
+
+All queues drained with no archived rows, breaker trips or failed inserts.
+The three writers delivered 13,077, 12,917 and 13,006 rows with 142, 185
+and 149 waits respectively. Both replicas reconciled 39,000 logical IDs and
+39,000 physical rows. Batch timing comes from sampled counters, with about
+half-second resolution in the steady run. These numbers describe this load
+only.
+
+**Shutdown and recovery.** Both full runs passed direct and replicated storage
+with zero skipped. The longest observed graceful exit was 30.05 seconds,
+including the HTTP body released after writer exit. The longest small-queue
+drain was 95.21 seconds. Both fixtures finished with 11 retained IDs on direct
+storage and 15 on each replicated copy after crash, replay and retention.
+Canonical IDs and daily distinct totals matched separately. The 15 packaged
+buffering cases and 40 migration cases passed. The local buffering report is in
+`.dev/acceptance/plan81/buffering.json`. A single package was tested across a
+working-tree commit, so retain the existing published evidence. FRIC-48 was
+resolved by supplying owner-bound drain evidence to the buffering fixture.
+
+**Remaining qualification.** Packaged online inspection passed on both
+topologies. The tests covered administrative contention, fenced and pending
+state, damaged PostgreSQL history, divergent payloads, truncation and pinned
+replica reads. The companion passed 42 tests and TypeScript checking. Its
+journal tool completed a temporary failure, retry and acceptance sequence.
+The two-way lease harness passed a same-binary rehearsal on both topologies.
+The recorder passed ten unit tests and a local 150-write, three-read rehearsal.
+None of these establishes cross-version compatibility or routed availability.
+
+All six descriptor-dependent invocations refused missing fixtures before
+making any cluster changes. FRIC-49 remains logged. Obtain the owned
+installations, provision their identities, label resources and bootstrap
+without recurring Jobs. Build and attest distinct A and B images and matching
+servers. Integrate the operator's evidence collector and serialized release
+steps with the observer below. Exercise both real Job failures, recovery and
+every rollout scenario on each topology. Review the actual traces before
+recording any successful qualification in the release journal.
 
 
 ## Context and Orientation
@@ -251,6 +318,8 @@ Expect package paths, a successful build and nonempty passing suites with zero p
 
 ```bash
 nix develop --no-write-lock-file -c just multi-pod-acceptance --case smoke
+nix develop --no-write-lock-file -c just multi-pod-acceptance --case load
+nix develop --no-write-lock-file -c just multi-pod-acceptance --case checks
 nix develop --no-write-lock-file -c just multi-pod-acceptance --case handoff
 nix develop --no-write-lock-file -c just multi-pod-acceptance
 nix develop --no-write-lock-file -c just multi-pod-acceptance --production-fixture
@@ -306,6 +375,40 @@ nix develop --no-write-lock-file -c just multi-pod-acceptance --case mixed-versi
 nix develop --no-write-lock-file -c just rolling-deployment-acceptance --fixture .dev/acceptance/rollout/direct.json
 nix develop --no-write-lock-file -c just rolling-deployment-acceptance --fixture .dev/acceptance/rollout/replicated.json
 ```
+
+The current observer interface is in `scripts/rollout_fixture.py` and
+`scripts/rolling_deployment_acceptance.py`. Supply a mode-0600 file from
+the trusted provisioning workflow. In addition to `topology`, `lock` and
+`queueVersion`, each release object (`A`, later `B`) declares `revision`,
+`digest`, absolute `server` path, `lock`, `readVersions`, `writeVersion`,
+`admissionSha256`, `postgresPlanSha256` and `clickhousePlanSha256`. The
+descriptor is a trusted build input. Its format checks cannot attest an executable.
+
+For cluster measurements set `owner` to the 10–16 character lower-case
+alphanumeric suffix of the dedicated `qualification-<owner>` stack,
+namespace, project and cluster. Set `context` to the full GKE context name.
+Provide `nodes`, `drainNode`, `run`, `account`, `seconds`, `writeKeyFile`,
+`readPath` with UTC from/to dates and `expected` containing the exact seeded
+response. Reserve the test account for this run. Use a different historical
+interval for the seed and exclude it from the reconciliation queries.
+Label the cluster resources with `kansoku.io/qualification` equal to `owner`.
+Mirror `target`, `run`, `stack`, `public` (HTTPS origin), `topology`, `ledgerId`
+and `storage` (JSON array of server UUIDs) in the owned `qualification-target`
+ConfigMap. Mount temporary `KANSOKU_TEST_SERVICE_TOKEN` and
+`KANSOKU_TEST_WRITE_KEY` credentials only in the owned `qualification-client`
+pod with Python 3.11 or newer. The external client needs only the write key.
+
+The observer writes private client traces and EndpointSlice, pod and Job
+samples under `<run>-<case>` beside the descriptor. The operator must start
+the first attempt after both clients have produced 60 seconds of steady
+traffic. Leave at least 60 seconds after the last termination. Provide the
+independently collected `operator.json` atomically there by the drain deadline.
+Its `run`, `target`, ordered `scenarios`, epoch-second intervals, attempt
+IDs, Job outcomes, backend and drain measurements must satisfy `audit`.
+For each UUID report the account's canonical IDs and daily distinct page
+views, plus physical count, as checked by `reconcile`. Preserve the underlying
+evidence for review. The recorder can reject missing observations, but cannot
+itself prove the integrity of an external collector.
 
 Use only the trusted build paths and topology from the descriptor for the M5 local tests. Create fresh local stores and never redirect fault injection to the stack. Keep mixed-version selection explicit so the default local cases need no cluster descriptor. Expect a successful summary per topology with nonzero counts per scenario and zero failures. A missing cluster or absent previous release is an outstanding check. Example Kubernetes summary follows.
 

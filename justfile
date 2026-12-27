@@ -141,6 +141,7 @@ check: build-with-tests format-check deterministic-test openapi-check contracts-
     okf validate docs/adr --strict --profile docs/adr/profile.dhall --profile-enforce --log-enforce
     python3 scripts/http-telemetry.py
     python3 -m unittest discover -s scripts -p test_check_tan_release.py
+    python3 -m unittest discover -s scripts -p test_rollout_traffic.py
 
 # Safe, read-only resource families against an already-running loopback service.
 hurl:
@@ -263,3 +264,8 @@ ch-buffering-acceptance *args:
 [positional-arguments]
 multi-pod-acceptance *args:
     python3 scripts/multi_pod_acceptance.py "$@"
+
+# Observe an explicitly owned operator qualification, with no fallback to ambient targets.
+[positional-arguments]
+rolling-deployment-acceptance *args:
+    python3 scripts/rolling_deployment_acceptance.py "$@"

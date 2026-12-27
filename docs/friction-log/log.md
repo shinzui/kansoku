@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+* **Addition**: FRIC-49 records blocked environment friction with mori://tan/tan-app-infrastructure/packages/kansoku: No disposable operator installation or qualified release pair for rollout tests
+
+
 * **Update**: FRIC-48 resolved: Both multi-process and buffering tests use the joined setup producer.
 
 * **Addition**: FRIC-48 records detour tooling friction with mori://shinzui/kansoku: Buffering fixture omitted required migration drain evidence
