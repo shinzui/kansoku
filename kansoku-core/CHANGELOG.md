@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0.0 — 2026-12-28
+
+### Breaking Changes
+
+- Build against kansoku-api 0.4.0.0 and serve its MCP analytics routes.
+- Write queue envelope version 3, which kansoku-core 0.3.0.0 cannot read. Versions 1 and 2 are still accepted.
+- Require PostgreSQL migration `0018-queue-v3-disposition` and the `mcp_analytics_valid` column on raw ClickHouse events.
+- Take a shutdown action in `startServer`, add `acceptingTraffic` to `ReadyProbe`, and evaluate pipeline readiness from the oldest outstanding batch instead of the last flush.
+
+### New Features
+
+- Accept governed MCP analytics observations and serve exact tool quality, breakdown, and session queries.
+- Coordinate replicated ClickHouse inserts between writers with a per-batch lock, so several servers can share one queue.
+- Withdraw readiness and drain admitted HTTP requests on shutdown.
+- Add online deployment inspection that takes only administrator exclusion.
+- Add the `kansoku_writer_contention_total` and `kansoku_writer_contention_seconds_total` metrics.
+
+### Bug Fixes
+
+- Serialize queue provisioning when several servers start for the first time together.
+- Keep an idle writer healthy while a peer drains the shared queue.
+- Suppress the properties of MCP-named events stored before the MCP contract.
+
 ## 0.3.0.0 — 2026-11-14
 
 ### Breaking Changes
