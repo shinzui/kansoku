@@ -252,6 +252,21 @@ For **kansoku-server**, note in the body that the runnable distribution is the
 TAN container image, not this source tag. Report the GitHub release URL for
 each package.
 
+### 9. Record the release in Mori (kansoku-server only)
+
+Mori keeps one release history per project, and `kansoku-server` is the package
+that stands for Kansoku there. As the last step of a `kansoku-server` release:
+
+```bash
+./scripts/record-release.sh kansoku-server-<version>
+```
+
+It records the version with its section of `kansoku-server/CHANGELOG.md`, the
+commit, the tag, and a comparison link. Recorded releases and notes are
+permanent, so the changelog section must hold no secret. If this step fails, the
+release is already out; fix the cause and run the same command again, which is
+safe. Skip this step for the other packages; the script refuses their tags.
+
 ## Important
 
 - Only **kansoku-api** and **kansoku-client** are uploaded to Hackage.
