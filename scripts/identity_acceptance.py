@@ -8,8 +8,14 @@ import subprocess
 from isolated_clickhouse import isolated_clickhouse, apply_migrations
 from test_support import binary
 
+# Fingerprint evidence expires 180 days after it was observed, so fixed dates
+# would eventually turn the fresh fixture into an expired one.
+_START = datetime.now(timezone.utc).date() - timedelta(days=90)
+DAY, NEXT_DAY, OUTSIDE_DAY, RECEIVED_DAY = (
+    (_START + timedelta(days=offset)).isoformat() for offset in (0, 1, 2, 60))
 
-def source(account='identity-a', start='2026-07-01', end='2026-07-02'):
+
+def source(account='identity-a', start=DAY, end=NEXT_DAY):
     # Fixture constants only; HTTP uses the compiled native-parameter helper.
     return ("analytics.events_resolved_internal(scope_all_accounts=0,scope_account='" + account
             + "',scope_from=toDateTime64('" + start + "',3,'UTC'),scope_to=toDateTime64('" + end + "',3,'UTC'))")
@@ -19,22 +25,22 @@ def verify_identity(env):
     client = ['clickhouse-client', '--host', '127.0.0.1', '--port', env['CLICKHOUSE_TCP_PORT']]
 
     generated = json.loads(subprocess.check_output([binary('kansoku-core:test:kansoku-core-test')],
-        env=dict(env,KANSOKU_IDENTITY_BENCH_SQL='1',KANSOKU_IDENTITY_BENCH_FROM='2026-07-01',KANSOKU_IDENTITY_BENCH_TO='2026-07-02'),text=True))
+        env=dict(env,KANSOKU_IDENTITY_BENCH_SQL='1',KANSOKU_IDENTITY_BENCH_FROM=DAY,KANSOKU_IDENTITY_BENCH_TO=NEXT_DAY),text=True))
     cache_setup = ';\n'.join(generated['cacheSetup'])+';\n'
 
     def ch(sql,cache_account='identity-a'):
         if 'analytics.events_resolved_http(' in sql:
             sql=cache_setup+sql
-        return subprocess.check_output(client + ['--param_cache_account='+cache_account,'--param_cache_from=2026-07-01','--param_cache_to=2026-07-02','--multiquery'], input=sql, env=env, text=True, timeout=90).strip()
+        return subprocess.check_output(client + ['--param_cache_account='+cache_account,'--param_cache_from='+DAY,'--param_cache_to='+NEXT_DAY,'--multiquery'], input=sql, env=env, text=True, timeout=90).strip()
 
     rows = []
     expected = {}
 
     def event(key, *, cookie='', user='', session='', name='activity', minute=0, account='identity-a',
-              service='web-a', ids=None, day='2026-07-01', occurred=None):
+              service='web-a', ids=None, day=DAY, occurred=None):
         stamp = occurred or f'{day} 00:{minute:02}:00.000'
         rows.append(dict(event_id=key, event_name=name, account_id=account, source='web', source_service=service,
-                         occurred_at=stamp, received_at='2026-10-14 12:00:00.000', anonymous_id=cookie,
+                         occurred_at=stamp, received_at=f'{RECEIVED_DAY} 12:00:00.000', anonymous_id=cookie,
                          user_id=user, session_id=session, identifiers=json.dumps(ids or {}), properties='{}', context='{}'))
         return key
 
@@ -57,7 +63,7 @@ def verify_identity(env):
     event('encoded-login-b',cookie='encoded:shared',user='encoded-B',service='wéb',session='a:b',name='identify')
     expect('encoded-pre-a','user:encoded-A',cookie='encoded:shared',service='wéb:a',session='b')
     expect('encoded-pre-b','user:encoded-B',cookie='encoded:shared',service='wéb',session='a:b')
-    event('outside-binding', cookie='unique', user='F', name='identify_once', day='2026-07-03')
+    event('outside-binding', cookie='unique', user='F', name='identify_once', day=OUTSIDE_DAY)
     expect('outside-window', 'user:F', cookie='unique')
     event('other-account-binding', cookie='shared', user='Z', name='identify', account='identity-b')
     expect('explicit', 'user:explicit', cookie='shared', user='explicit', session='bad')
@@ -102,7 +108,7 @@ def verify_identity(env):
         for key, subject in expected.items():
             assert observed[key] == subject, (key, observed[key], subject)
         assert ch("SELECT canonical_user FROM " + source('identity-b') + " WHERE event_id='other-account-binding'") == 'user:Z'
-        assert ch("SELECT observed_at=toDateTime64('2026-07-01 00:20:00',3,'UTC') AND received_at>observed_at AND source_service='web-a' AND session_id='s1' FROM analytics.identity_signals FINAL WHERE event_id='login-a'") == '1'
+        assert ch(f"SELECT observed_at=toDateTime64('{DAY} 00:20:00',3,'UTC') AND received_at>observed_at AND source_service='web-a' AND session_id='s1' FROM analytics.identity_signals FINAL WHERE event_id='login-a'") == '1'
         assert int(ch("SELECT count() FROM analytics.identity_conflicts WHERE signal_value IN ('shared','v1:shared')")) == 2
         for table in ['dau', 'wau']:
             assert ch(f"SELECT uniqCombinedMerge(users) FROM analytics.{table} WHERE account_id='namespace'") == '2'
