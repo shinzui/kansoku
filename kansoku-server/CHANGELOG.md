@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0.0 — 2026-12-28
+
+### Breaking Changes
+
+- Require PostgreSQL migration `0018-queue-v3-disposition` and ClickHouse migration `0027_mcp_analytics`. Apply both in a maintenance window before starting this version.
+- Write queue envelope version 3, which kansoku-server 0.2.1.0 cannot read. Do not run the two versions together, and drain the queue before going back.
+- Reserve five `mcp_*` event names. Events with these names that do not follow the MCP analytics contract are now rejected.
+- Run on kansoku-core 0.4.0.0 and kansoku-api 0.4.0.0, which have breaking library changes.
+
+### New Features
+
+- Support several server processes on one queue, with coordinated replicated writes.
+- Drain HTTP requests alongside event delivery on SIGTERM or SIGINT, and withdraw readiness first.
+- Add `kansoku-ch-migrate deployment-check --json`, a read-only check of the migration history on the target and every replica.
+- Serve MCP tool quality and session analytics under `/mcp`.
+
+### Bug Fixes
+
+- Judge `/health/pipeline` by the age of the outstanding local batch, so an idle writer stays healthy while a peer drains the queue.
+
+### Other Changes
+
+- Use the Hackage release of clickhouse-migrate 0.2.1.0.
+- Publish this package through GitHub tags and releases only. The runnable distribution is the TAN container image.
+
 ## 0.2.1.0 — 2026-11-14
 
 ### New Features
