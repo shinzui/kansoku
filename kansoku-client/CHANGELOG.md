@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0.0 — 2026-12-28
+
+### Breaking Changes
+
+- Require kansoku-api ^>=0.4.0.0; exported types follow its revised event contracts and routes.
+
+### Other Changes
+
+- Add upper bounds to all library dependencies.
+- Ship the changelog as a documentation file.
+
 ## 0.3.0.0 — 2026-11-14
 
 ### Breaking Changes
